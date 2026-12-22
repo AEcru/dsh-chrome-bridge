@@ -55,8 +55,18 @@ function Write-Status {
 
 function Invoke-Git {
     param([string[]]$Arguments)
-    $lines = @(& git -C $RepoRoot @Arguments 2>&1)
-    $code = $LASTEXITCODE
+    # Git writes normal progress ("From ...", "To ...") to stderr. With the
+    # script-wide Stop preference, PowerShell 5.1 would turn that into a
+    # terminating NativeCommandError even when git exits 0. Capture stderr as
+    # text and judge success only by git's exit code.
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $lines = @(& git -C $RepoRoot @Arguments 2>&1)
+        $code = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $previous
+    }
     $out = (($lines | ForEach-Object { "$_" }) -join "`n").Trim()
     return @{ Code = $code; Output = $out }
 }
