@@ -158,6 +158,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$repo\tools\apply-dsh-r
   - `tools/sync.ps1`：每次 Git 同步（包括拉取远端对 `rules/browser-preference.md` 的更新）在整合提交后自动重新应用，使每台机器的全局规则跟随仓库更新。计划任务触发时若检测到本地文件在最近 45 秒内仍在被编辑，会跳过本轮自动提交/推送，避免把半成品提交上去；`-CommitNow` 可显式立即提交。
   - `tools/uninstall.ps1`：默认移除受管块并把之前替换的那一行还原为旧的通用规则（加 `-KeepRule` 可保留规则块）。
 - 安全：每次实际修改前将原 `AGENTS.md` 备份到 `<root>\state\rule-backups\AGENTS-<时间>.md`（保留最近 10 份）；只改受管块与已知旧规则行，不触碰其他全局规则。脚本位于 PS 5.1 时需保留 UTF-8 BOM（`.ps1` 含中文替换文本）。
+- **只作用于 DSH、避免污染 Codex 等其他 Agent**：`apply-dsh-rule.ps1` 写入时先用临时文件生成新内容，再替换 DSH 自己的目录项，**不会穿透硬链接就地写入**。若发现 `<DSH_HOME>\AGENTS.md` 与其他文件（例如 `~/.codex/AGENTS.md`）是同一硬链接，会先分离 DSH 的路径并保留其他链接文件的原有内容；不要手动把 `.dsh/AGENTS.md` 与 `.codex/AGENTS.md` 建立硬链接。执行 `-Check` 若发现目标仍有多个硬链接，会显示 `NOTE` 提醒（不修改文件）。
 - 手动命令：
 
 ```powershell
@@ -216,6 +217,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\apply-dsh-rule.ps1
 | Git 推送失败/缺少推送凭据 | `state/sync-status.json` 的 `ok=false`、`error` 含认证/权限 | 告知用户可只读使用/无凭据无法发布修改；推荐在该机配置 GitHub/Gitee 凭据，或暂不启用推送；不要把令牌写进仓库或 URL |
 | 同步冲突或非快进拒绝 | `sync.ps1` 报冲突/`Refusing non-fast-forward`；`sync-status.json` 记录错误 | 停止自动推送并请用户/负责人决定手动合并方案；绝不使用 `force`/重写历史 |
 | `AGENTS.md` 受管标记不完整 | `apply-dsh-rule.ps1` 报 “only one ... marker” 或标记顺序错误 | 不修改文件；向用户确认是否先备份再手工合并；推荐由用户审阅差异后修复标记 |
+| 全局规则文件与其他 Agent 是硬链接 | `fsutil hardlink list "<DSH_HOME>\AGENTS.md"` 列出多个路径（例如 `.codex\AGENTS.md`）；改一个文件会影响另一个 | 不要直接编辑共享文件；使用当前仓库的 `apply-dsh-rule.ps1`（写入时会自动分离 DSH 路径并保持其他文件不变）。如果 Codex/其他 Agent 已被旧方式写脏，先询问用户，确认后再分别恢复它们的规则，不要默默改动 |
 | DSH 原生插件加载失败或 `mcp__dsh-chrome__*` 未出现 | `state/native-plugin.log` 有 `attach failed`；DSH 插件返回未生效；DSH 升级到不兼容版本 | 提示用户重启/重载 DSH 或确认 DSH 版本；仍失败则询问是否回滚到官方 Playwright Extension 或停用；不要静默长期改用 `cua_run_code` 操作浏览器 |
 | 需要写操作或其他不可逆动作 | 提交表单、发消息、支付、删除、发布等 | 按全局规则先得到用户明确授权并确认目标；浏览器工具可用性不改变写操作审批要求 |
 

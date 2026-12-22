@@ -10,6 +10,7 @@
 - 先读取仓库根目录 README.md，严格按其中的「DSH 自动安装协议」和「异常处理与向用户确认（ask_user_question）」执行，不要凭记忆猜步骤。
 - 禁止在回复、日志、命令输出或 Git 中显示/提交 extension/pairing.json、任何 Token 或密码；不要把令牌写进仓库或 remote URL。
 - 仅做安装与验证所需操作；不要改用户其他 Chrome 标签页、其他扩展、其他 DSH 插件或无关文件。
+- 全局规则只通过仓库的 tools\apply-dsh-rule.ps1 写入 DSH 自己的 <DSH_HOME>\AGENTS.md；不要手动把该规则写入 Codex、Claude 等其他 Agent 的 AGENTS.md。若 <DSH_HOME>\AGENTS.md 与其他文件是硬链接，必须使用当前仓库脚本处理（它会先分离 DSH 路径，保持其他链接文件原内容不变）；若发现其他 Agent 已被影响，先 ask_user_question 向用户确认后再恢复。
 
 【执行步骤】
 1. 按 README 当前说明检查 Windows、Chrome、DSH Desktop、Git、Node.js、npm 是否满足要求。将仓库克隆到 %USERPROFILE%\dsh-chrome-bridge\repo；若目录已存在，先查看 git status / 远端状态，不要盲目删除。

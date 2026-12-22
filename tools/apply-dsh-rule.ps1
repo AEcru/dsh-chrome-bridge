@@ -107,6 +107,10 @@ try {
     }
 
     if ($text -ceq $originalText) {
+        try {
+            $linked = @(& fsutil.exe hardlink list $target 2>$null | Where-Object { $_ -and $_.Trim() })
+            if ($linked.Count -gt 1) { Say ("[dsh-rule] NOTE: $target currently has $($linked.Count) hard links; a future change will detach DSH's path and leave the other linked files untouched") }
+        } catch { }
         Say "[dsh-rule] unchanged: $target"
         exit 0
     }
@@ -124,10 +128,28 @@ try {
         # Keep the most recent 10 backups only.
         Get-ChildItem -LiteralPath $backupDir -Filter 'AGENTS-*.md' | Sort-Object Name -Descending | Select-Object -Skip 10 | Remove-Item -Force -ErrorAction SilentlyContinue
     }
+    # Never write through a hard link. On some machines ~/.dsh/AGENTS.md and
+    # ~/.codex/AGENTS.md share one inode; writing in place would push DSH-only
+    # rules into Codex. Replace only DSH's directory entry with an independent
+    # file; every other hard-linked path keeps its original content.
+    try {
+        $links = @(& fsutil.exe hardlink list $target 2>$null | Where-Object { $_ -and $_.Trim() })
+        if ($links.Count -gt 1) {
+            Say ("[dsh-rule] target has {0} hard links; detaching DSH's path so other linked files (for example Codex rules) stay unchanged" -f $links.Count)
+        }
+    } catch { }
     $dir = Split-Path -Parent $target
     if ($dir -and -not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
     $enc = New-Object System.Text.UTF8Encoding($hasBom)
-    [IO.File]::WriteAllText($target, $text, $enc)
+    $tempPath = "$target.dsh-tmp-$([guid]::NewGuid().ToString('N'))"
+    try {
+        [IO.File]::WriteAllText($tempPath, $text, $enc)
+        if ($exists) { Remove-Item -LiteralPath $target -Force }
+        Move-Item -LiteralPath $tempPath -Destination $target -Force
+    } catch {
+        if (Test-Path -LiteralPath $tempPath) { Remove-Item -LiteralPath $tempPath -Force -ErrorAction SilentlyContinue }
+        throw
+    }
     Say ("[dsh-rule] {0}: {1}" -f $action, $target)
     if ($backupPath) { Say "[dsh-rule] backup: $backupPath" }
     exit 0
