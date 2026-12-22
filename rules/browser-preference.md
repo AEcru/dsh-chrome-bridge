@@ -1,7 +1,7 @@
 <!-- BEGIN DSH Chrome Bridge managed rule -->
 ## 浏览器操作优先级（DSH Chrome Bridge）
 
-> 规则版本：2026-12-22.4 · 由 DSH Chrome Bridge 自动维护（请勿手改 BEGIN/END 标记之间的内容，修改 `rules/browser-preference.md` 后经同步更新）。
+> 本规则块由 DSH Chrome Bridge 自动维护（请勿手改 BEGIN/END 标记之间的内容；修改仓库 `rules/browser-preference.md` 后经 Git 同步更新）。
 
 - 需要操作浏览器或网页时（打开 URL、读取/搜索页面、点击、输入、填表、截图、管理多标签页、复用用户真实 Chrome 登录态等），**优先使用 DSH Chrome Bridge 提供的浏览器工具**：`mcp__dsh-chrome__browser_*`（例如 `mcp__dsh-chrome__browser_navigate`、`mcp__dsh-chrome__browser_snapshot`、`mcp__dsh-chrome__browser_click`、`mcp__dsh-chrome__browser_fill_form`、`mcp__dsh-chrome__browser_take_screenshot`、`mcp__dsh-chrome__browser_tabs` 等）。
 - 直接调用当前会话已注册的 `mcp__dsh-chrome__browser_*` 工具完成操作；不要手动读取/复制 `pairing.json`，也不要每次重开扩展管理页做额外授权。

@@ -31,6 +31,7 @@ First public DSH-adapted fork of Playwright Extension 0.7.0.
 - `tools/uninstall.ps1`: removes the sync task and optionally generated bundle/runtime; prints manual DSH/Chrome rollback steps.
 - Portability/safety hardening: optional `-ChromeProfileDirectory` (forwarded as `--profile-dir-name`), installer failure manifest `state/install-error.json`, `status.ps1` reports global-rule state and configured Chrome profile, and README documents when the target DSH agent must ask the user via `ask_user_question` before proceeding.
 - Sync safety: `tools/sync.ps1` captures Git stderr without PowerShell 5.1 terminating on ordinary progress output, waits for a 45-second local-edit quiet period on scheduled runs (manual `-CommitNow` overrides), and `npm run sync` commits immediately. Installer and rule PowerShell files containing Chinese text keep a UTF-8 BOM so Windows PowerShell 5.1 parses them correctly.
+- Operational docs and the cross-machine integration prompt are version-agnostic: they point to the cloned repository's current manifests, installer output and `status.ps1` rather than hardcoding release/DSH/Chrome versions. The managed rule block no longer embeds a rule revision, and the native plugin template no longer pins a DSH version range; dated numbers remain only in historical verification/changelog records.
 - README includes a copy-paste DSH auto-install protocol for new Windows machines.
 
 ### Verified on the development machine

@@ -11,11 +11,11 @@
 - 默认只给进入模型步骤的会话启动客户端，未使用的历史会话不占进程；每个已连接会话只运行一个内联 Playwright MCP Node 进程。
 - 预留了空闲回收参数 `idleDisposeMs`（安装参数 `-IdleDisposeMinutes`），但**默认值为 0（关闭）**，避免在标签组恢复行为尚未充分验证前自动断开正在使用的会话。
 - 自动配对所需的每机随机令牌由 `tools/mcp-entry.mjs` 从 `extension/pairing.json` 读取，不写入 DSH 配置、日志或 Git。
-- 浏览器工具仍由固定的官方 `@playwright/mcp@0.0.88` 提供，工具名称为 `mcp__dsh-chrome__browser_*` 等。
+- 浏览器工具由仓库安装器固定版本的官方 `@playwright/mcp` 提供（实际固定版本以当前仓库的安装器与运行时清单为准），工具名称为 `mcp__dsh-chrome__browser_*` 等。
 
 ## 依赖
 
-- DSH Desktop `0.3.0-rc.4`（Windows；通过 `DSH_INSTALL_DIR` 或可执行文件旁的 `resources/app.asar` 定位其内置 `dsh-mcp-client`）。
+- Windows 上的 DSH Desktop（通过 `DSH_INSTALL_DIR` 或可执行文件旁的 `resources/app.asar` 定位其内置 `dsh-mcp-client`；兼容性与实际验证环境以仓库当前说明和验证记录为准，不在操作文档里写死版本要求）。
 - DSH Chrome Bridge 解压扩展已在 Chrome 加载并启用（使用与原 Playwright Extension 相同的扩展 ID）。
 - 安装根 `state/install.json`、`runtime/node_modules/@playwright/mcp` 与 `repo/extension/pairing.json` 已由 `tools/install.ps1` 准备。
 
@@ -25,7 +25,7 @@
 
 ## 局限
 
-- DSH 升级到不兼容的 `0.3.x` 之外版本时，内部 `dsh-mcp-client` 的挂载接口可能需要适配。
+- DSH 大版本升级后若内部 `dsh-mcp-client` 的挂载接口发生变化，原生适配可能需要更新；升级后用 `tools/status.ps1` 与日志验证。
 - 会话标题在首次挂载时确定；若之后人工重命名会话，已创建的标签组不会自动改名（重新连接或重启 DSH 后生效）。
 - 空闲回收为可选实验能力；启用后释放旧客户端时其标签组可能保留为灰色分组，下轮重连可能创建新的同名后台标签，建议确认行为符合预期后再开启。
 - Chrome 147 上首次建立某会话连接时，连接页可能短暂在前台打开并占用活动标签；连接建立后的导航/新标签均在后台。Chrome 158+ 配合 token 才支持连连接页也在后台创建；在较旧 Chrome 上建议先升级或接受这一启动瞬间。

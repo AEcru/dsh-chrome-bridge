@@ -3,7 +3,7 @@
 把下面代码块中的全部内容粘贴到目标 Windows 电脑上的新 DSH 会话中。执行代理会读取仓库 README、运行安装器、用电脑操作加载一次 Chrome 扩展、安装 DSH 原生插件并验证；遇到需要决定或异常时会用 `ask_user_question` 向你确认。
 
 ```text
-你是这台 Windows 电脑上的 DSH 集成执行代理。请在这台电脑安装、配置并验证「DSH Chrome Bridge 0.8.0」，让 DSH 能在后台操作真实 Chrome 并复用现有登录态。
+你是这台 Windows 电脑上的 DSH 集成执行代理。请按仓库当前内容在这台电脑安装、配置并验证「DSH Chrome Bridge」，让 DSH 能在后台操作真实 Chrome 并复用现有登录态。不要在操作中写死或依赖某个版本号：实际版本以克隆到的仓库清单、安装器输出和 `tools/status.ps1` 为准。
 
 【来源与约束】
 - 仓库：https://github.com/AEcru/dsh-chrome-bridge （公开）；若 GitHub 无法访问，改用公开镜像 https://gitee.com/aecru/dsh-chrome-bridge 。
@@ -12,7 +12,7 @@
 - 仅做安装与验证所需操作；不要改用户其他 Chrome 标签页、其他扩展、其他 DSH 插件或无关文件。
 
 【执行步骤】
-1. 检查 Windows、Chrome、DSH Desktop（目标 0.3.x，实测 0.3.0-rc.4）、Git、Node.js >= 20、npm。将仓库克隆到 %USERPROFILE%\dsh-chrome-bridge\repo；若目录已存在，先查看 git status / 远端状态，不要盲目删除。
+1. 按 README 当前说明检查 Windows、Chrome、DSH Desktop、Git、Node.js、npm 是否满足要求。将仓库克隆到 %USERPROFILE%\dsh-chrome-bridge\repo；若目录已存在，先查看 git status / 远端状态，不要盲目删除。
 2. 运行：
    powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%USERPROFILE%\dsh-chrome-bridge\repo\tools\install.ps1"
    若失败，读取并汇报 %USERPROFILE%\dsh-chrome-bridge\state\install-error.json。只对明确可修复的问题重试（例如 GitHub 网络失败改用 Gitee）；需要决定时先用 ask_user_question 问用户（一次一个具体问题，说明选项、影响与推荐项）。

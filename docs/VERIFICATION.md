@@ -1,5 +1,7 @@
 # Verification record — 2026-12-22
 
+> **Historical snapshot only.** Version numbers, commit hashes and rule revisions below describe what was tested on that date. They are not installation requirements and should not be copied into prompts or operational rules; follow the cloned repository's current README, manifests and scripts.
+
 Environment on the development machine:
 
 - Windows 11, Node.js 24.16.0, npm 11.13.0, Git 2.54.0
