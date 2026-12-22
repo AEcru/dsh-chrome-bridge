@@ -88,6 +88,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$repo\tools\install.ps1
 
 ### 3. 用 DSH 电脑操作在 Chrome 中加载扩展（每台新机器仅一次）
 
+> 此时 DSH Chrome Bridge 尚未安装，属于浏览器优先规则的降级例外：允许用 `cua_run_code` 仅操作 `chrome://extensions` 与文件夹选择框完成本次安装；不要用它操作业务网页。
+
 1. 打开 Chrome 的 `chrome://extensions/`（建议 DSH 用电脑操作**新开一个 Chrome 窗口**，不要改用户已有标签页）。
 2. 打开右上角「开发者模式 / Developer mode」。
 3. 若已有商店版 `Playwright Extension`，先移除/禁用它（与我们的扩展同 ID，冲突）。
