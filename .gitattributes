@@ -1,0 +1,7 @@
+# Keep deterministic builds and cross-machine sync stable: text files use LF.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary

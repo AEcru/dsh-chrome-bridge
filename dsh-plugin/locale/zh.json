@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "DSH Chrome Bridge",
+    "description": "自动配对 DSH Chrome Bridge 解压扩展，为每个 DSH 会话创建以其标题命名的独立后台 Chrome 标签组，复用真实 Chrome 登录态，支持懒加载与空闲回收。"
+  }
+}

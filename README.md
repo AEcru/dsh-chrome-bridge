@@ -1,0 +1,202 @@
+# DSH Chrome Bridge
+
+**DeepSeek Harness 的原生 Chrome 后台自动化桥接。** 它由一份轻量魔改的 Playwright Extension（0.8.0，源自官方 0.7.0）、固定的官方 Playwright MCP（0.0.88）、原生 DSH Host 插件和 Git 双向同步工具组成，让 DSH 直接在你正在使用的 Chrome 登录态里，以后台标签组操作网页。
+
+- GitHub：<https://github.com/AEcru/dsh-chrome-bridge>
+- Gitee 镜像：<https://gitee.com/aecru/dsh-chrome-bridge>
+- 许可：Apache-2.0（保留 Playwright 上游版权与 NOTICE，见 `LICENSE`、`licenses/playwright/`、`THIRD_PARTY_NOTICES.md`）
+
+![DSH Chrome Bridge 图标：圆滚滚的蓝色大肥鱼抱着浏览器窗口](artwork/icon-master-512.png)
+
+## 给 DSH 的自动安装入口
+
+把下面这段话交给任意一台目标机器上的 DSH（或直接对 DSH 说）：
+
+> 请读取 `https://github.com/AEcru/dsh-chrome-bridge` 的 README，按「DSH 自动安装协议」为我安装并验证 DSH Chrome Bridge。GitHub 无法访问时改用 `https://gitee.com/aecru/dsh-chrome-bridge`。不要输出、提交或回传 `extension/pairing.json` 的内容或任何令牌。
+
+DSH 应按本文「DSH 自动安装协议」执行；不需要用户手工复制 token、逐次点 Allow 或逐个创建 bundle。
+
+## 为什么它比单用官方 Playwright Extension 更适合 DSH
+
+| 方面 | 官方 Playwright Extension 0.7.0 | DSH Chrome Bridge 0.8.0 |
+|---|---|---|
+| 首次授权 | 打开连接页，用户点 Allow 并选标签页 | 安装器生成每机随机配对令牌，扩展与 DSH 自动配对；**无点选** |
+| Token 配置 | 从扩展页手工复制，或逐个客户端配置 | `tools/install.ps1` 生成 `extension/pairing.json`；MCP 入口自动读取，令牌不进 DSH 配置、日志或 Git |
+| 多会话 | 单个客户端共享连接与标签组 | 原生 DSH 插件为每个进入模型步骤的会话挂载独立客户端；**标签组标题 = DSH 会话标题**，并有独立配色 |
+| 会话隔离 | 由使用者手工维护 tab group | 每个会话只控制自己的新后台标签组；默认不触碰已有标签页 |
+| 资源开销 | 手工启动客户端 | 懒挂载：未被使用的历史会话不启动进程；每个已连接会话仅 **1 个** Node 进程（CLI 同进程加载） |
+| 更新 | 商店自动更新；解压版手工重载 | GitHub + Gitee 双向同步脚本：自动提交/拉取/重建/推送；扩展检测到新 build 且空闲时自 reload |
+| DSH 诊断 | 扩展管理页查看连接 | `tools/status.ps1`（磁盘/同步/Git 状态）、`state/native-plugin.log`、`state/mcp-entry.log`、`state/sync-status.json` |
+| 分发 | Chrome Web Store | 公开 Git 仓库；解压目录一次加载后，新机器可由 DSH 电脑操作自动加载，无需商店 |
+
+**诚实边界**：网页自动化的底层能力与性能仍来自官方 `@playwright/mcp@0.0.88` / Playwright（保持未修改，协议兼容），本项目的“超越”在于 DSH 原生多会话集成、免手工授权、可迁移性与自动运维；不声称网页点击/快照本身比官方引擎更快。
+
+## 实测环境与限制
+
+- 已实测：Windows、DSH Desktop `0.3.0-rc.4`、Google Chrome `147.0.7727.56`、Playwright Extension 同 ID 解压版 `0.8.0`、`@playwright/mcp@0.0.88`。
+- 仅面向 Windows + 标准 Google Chrome + DSH Desktop（当前设计范围）。其他 Chromium/系统需自行适配。
+- 扩展沿用官方 Playwright Extension 的扩展 ID `mmlmfjhmonkocbjadbfplnigmagldckm` 以便未修改的 Playwright MCP 直接连接；因此目标 Chrome 里**不能同时启用商店版 Playwright Extension**，加载本解压扩展前请先移除/禁用商店版。
+- Chrome 147 缺少 `--open-in-background` 支持：DSH 某会话**首次**建立连接时，连接页可能短暂在前台打开并占用活动标签；自动连接无需点击，连接建立后的导航、新建标签都在后台。Chrome `158.0.8127.2+` 支持配合 token 后台打开连接页。
+- 会话标题在首次挂载时固化；之后人工重命名会话不会自动修改已创建的 Chrome 标签组，重连/重启 DSH 后生效。
+- 原生插件通过运行中 DSH 安装内的 `dsh-mcp-client` 模块挂载；DSH `0.3.x` 以外的大版本升级可能需要适配。
+- 空闲回收参数 `idleDisposeMs` 默认关闭（0），属于预留实验能力。
+
+## DSH 自动安装协议（供 DSH Agent 逐步执行）
+
+### 0. 前提检查
+
+目标机需有：Windows 10/11、Chrome、DSH Desktop（测试版 `0.3.0-rc.4`）、Git、Node.js ≥ 20、npm。检查：
+
+```powershell
+node -v; npm -v; git --version
+```
+
+### 1. 克隆（默认装到当前用户目录）
+
+```powershell
+$root = Join-Path $env:USERPROFILE 'dsh-chrome-bridge'
+$repo = Join-Path $root 'repo'
+New-Item -ItemType Directory -Force $root | Out-Null
+git clone https://github.com/AEcru/dsh-chrome-bridge.git $repo
+# GitHub 不可达时：
+# git clone https://gitee.com/aecru/dsh-chrome-bridge.git $repo
+```
+
+公开仓库匿名可读；若其他机器需要**推送**本地修改，需在该机器配置自己的 GitHub/Gitee 凭据（Git Credential Manager 或 SSH），不要把令牌写进仓库或 URL。
+
+### 2. 运行安装器（准备运行时、配对令牌、原生插件 bundle）
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$repo\tools\install.ps1"
+```
+
+安装器会：
+
+1. 检查 Node/npm/Git；安装 `extension-src` 构建依赖并构建 `repo\extension`（已将上游 TypeScript/React 编译为 Chrome 可加载的解压扩展）。
+2. 在 `<root>\runtime` 安装固定 `@playwright/mcp@0.0.88`。
+3. 生成每机随机令牌到 `repo\extension\pairing.json`（**已 gitignore，绝不提交或显示**）。
+4. 把 `repo\dsh-plugin` 复制为 `<root>\dsh-bundle`（原生 Host 插件）。
+5. 写入 `<root>\state\install.json`。
+6. 默认注册当前用户计划任务 `DSH Chrome Bridge Sync`（每 5 分钟跑一次 `tools\sync.ps1`）；不需要自动更新时加 `-NoSyncTask`。
+
+输出 `INSTALL_OK` 后，记住 `extension` 与 `bundle` 路径（在 `install.json` 也可读）。
+
+### 3. 用 DSH 电脑操作在 Chrome 中加载扩展（每台新机器仅一次）
+
+1. 打开 Chrome 的 `chrome://extensions/`（建议 DSH 用电脑操作**新开一个 Chrome 窗口**，不要改用户已有标签页）。
+2. 打开右上角「开发者模式 / Developer mode」。
+3. 若已有商店版 `Playwright Extension`，先移除/禁用它（与我们的扩展同 ID，冲突）。
+4. 点「加载未打包的扩展程序 / Load unpacked」，选择：
+   ```
+   <root>\repo\extension
+   ```
+   Windows 文件夹选择框可能作为 `chrome.exe` 的另一个窗口出现；在「文件夹」输入框填写完整路径并点「选择文件夹」。
+5. 加载成功应看到 **DSH Chrome Bridge 0.8.0**，图标是蓝色大肥鱼抱着浏览器，ID 为 `mmlmfjhmonkocbjadbfplnigmagldckm`。
+
+### 4. 在 DSH 中安装原生插件 bundle
+
+DSH Agent 调用自己的插件管理工具：
+
+```json
+{ "action": "install_bundle", "target": "<root>\\dsh-bundle" }
+```
+
+（`<root>` 替换为实际绝对路径，例如 `C:\Users\admin\dsh-chrome-bridge`。）
+
+预期返回 `application: "applied"`、bundle `@local/dsh-chrome-bridge`。之后 DSH 会加载原生 Host 插件；它会在会话进入模型步骤时自动挂载 `dsh-chrome` MCP。若已安装旧版本并想重载，先 `set_bundle enabled=false` 再 `set_bundle enabled=true`。
+
+> 从旧版手工配置升级时：如之前装过 `@local/dsh-playwright-chrome` 或 `@local/dsh-chrome-bridge` 的旧配置型版本，请先移除旧 bundle；新包使用同名 `@local/dsh-chrome-bridge`，内容为原生插件。
+
+### 5. 验证（DSH Agent 执行，不暴露令牌）
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$repo\tools\status.ps1"
+```
+
+应显示 `ready on disk : True`、`pairing : valid`、`version/build : 0.8.0 / 0.8.0+<hash>`。
+
+随后在新的 DSH 会话或现有会话的下一轮中，直接让 DSH 使用 `mcp__dsh-chrome__browser_tabs`、`browser_navigate`、`browser_snapshot` 等工具。首次浏览器调用：
+
+- 不应再询问 token、不出现需要点击的 Allow/选标签页；
+- Chrome 中应出现名为**当前 DSH 会话标题**的标签组与独立后台标签；
+- 后续 `browser_navigate` 等操作不应切换用户当前活动标签（Chrome 147 首次连接瞬间可能前台打开连接页，见限制）；
+- 不应在对话、日志、`git status` 中出现 `pairing.json`。
+
+## DSH 原生插件如何工作
+
+`dsh-plugin/index.js` 是真正的 DSH Host 插件，而不是静态 MCP 配置：
+
+1. 监听 `agent/pre-step` 等事件；仅在会话即将进入模型步骤时，为该 Agent 在 `agent.ctx` 作用域挂载一份从运行中 DSH 安装解析出的官方 `@deepseek-ai/dsh-mcp-client`。
+2. 从 DSH `sessionTitle.get(agent.session)` 读取会话标题，作为 `DSH_CHROME_SESSION_NAME` 传给 `tools/mcp-entry.mjs`；Playwright MCP 的 `--session-name/--session-color` 将标签组命名并着色。
+3. `mcp-entry.mjs` 从 `extension/pairing.json` 读取每机令牌，设置 `PLAYWRIGHT_MCP_EXTENSION_TOKEN`，随后**同进程**加载固定版本的 Playwright MCP CLI（每个已连接会话只有 1 个 Node 进程），模式为 `--extension --background`。
+4. 每个会话拥有独立的 MCP 客户端与 Chrome 标签组，互不共享；工具名对所有会话保持 `mcp__dsh-chrome__browser_*`、`mcp__dsh-chrome__browser_tabs` 等一致形式。
+5. 卸载插件或 Agent 销毁时释放对应 MCP 客户端。默认 `idleDisposeMs=0`（不自动回收正在使用的会话）；安装时可传 `-IdleDisposeMinutes N` 做实验。
+
+## 后台浏览器的运行方式
+
+- DSH → 原生插件 → 每会话官方 `dsh-mcp-client` → Playwright MCP（固定 0.0.88）→ Playwright Extension 协议 v3 (CDP) → 用户真实 Chrome。
+- 扩展只控制属于当前会话标签组的标签页；自动连接默认使用新空白后台标签组，不读取/接管已有的邮箱、后台等标签页。用户主动把标签页拖入该组，才由对应会话控制。
+- 网站登录态、Cookie 和登录页面直接来自 Chrome 默认 profile；不复制、不导出密码。
+
+## 自动更新与双向同步（GitHub + Gitee）
+
+- Git 仓库 `main` 分支同时是源码与可加载构建的发布载体：`extension-src/` 为 fork 源码，`extension/` 为已构建解压扩展，`dsh-plugin/` 为原生插件，`tools/` 为安装/同步/诊断。
+- 远端约定：`github` → `https://github.com/AEcru/dsh-chrome-bridge.git`，`gitee` → `https://gitee.com/aecru/dsh-chrome-bridge.git`；本地 `main` 双向同步。
+- 计划任务 `DSH Chrome Bridge Sync` 每 5 分钟运行 `tools/sync.ps1`（也可手动运行）：
+  1. 若工作区有本地改动，先重建 `extension/` 并自动提交（提交信息含机器名与时间）。
+  2. 分别 fetch `github` 与 `gitee`；可达远端的最新 `main` 先 fast-forward / rebase 到本地。
+  3. 若源代码变化，确定性重建 `extension/`（`build-info.json` 的 `buildId` 由源码、manifest、package 与图标哈希派生）。
+  4. 将本地领先的提交 fast-forward push 到可达远端；**绝不 force push**。
+  5. 结果写入 `state/sync-status.json` 与 `state/sync.log`；冲突/非快进/网络错误会保留现场并报告非零退出码，不覆盖本地改动。
+- 仅改 `extension-src` 或图标而不手动构建也可以：同步脚本会在提交前重建并纳入提交。目标机拉取后得到已构建的 `extension/`。
+- **扩展自更新**：`extension/background.ts` 每分钟（`chrome.alarms`）比对运行中 `buildId` 与磁盘 `build-info.json`；不同则暂存更新并显示 `UPD` 徽标；当**没有已连接客户端**时 `chrome.runtime.reload()`。若浏览器正被 DSH 会话连接，更新会等待断开（禁用/重载插件、关闭 DSH 或 Chrome 重启）后应用；重载连接页会自动刷新到新 build。`state/sync-status.json` 记录 Git 状态。
+- 新机器/本机都可以修改并推送；拉取只读不需要凭据（公开仓库），推送需本机有 GitHub/Gitee push 凭据。两台机器同时改同一行可能触发冲突，此时同步停止并保留冲突提示，由 DSH 人工/代理解决后再提交。
+- 想先检查而不推送：`powershell -File tools\sync.ps1 -NoPush`。
+
+## 工具与命令
+
+| 命令 | 用途 |
+|---|---|
+| `powershell -File tools\install.ps1` | 首次安装/重建环境，生成 `pairing.json`、原生 `dsh-bundle`、计划任务 |
+| `powershell -File tools\install.ps1 -NoSyncTask -SkipBuild` | 只补齐令牌/bundle/状态，不改计划任务与构建 |
+| `powershell -File tools\status.ps1` / `-Json` | 只读诊断：配对、运行时、bundle、Git、同步状态；不打印 token |
+| `powershell -File tools\sync.ps1` | 立即执行一次双向同步 |
+| `powershell -File tools\uninstall.ps1` | 回滚：移除计划任务；可加 `-RemoveBundle -RemoveRuntime` |
+| `npm run build`（在 `repo`） | 仅重建 `extension/` 并更新 `build-info.json` |
+| `npm run typecheck` | 扩展 TypeScript 检查 |
+| `npm ci --prefix extension-src --ignore-scripts` | 安装构建依赖（仅开发/本地改源码时需要） |
+
+## 回滚
+
+1. DSH 插件管理：`plugin_manager` 移除 `@local/dsh-chrome-bridge` bundle（立即释放所有原生会话 MCP 客户端）。
+2. Chrome：`chrome://extensions` 移除/禁用「DSH Chrome Bridge」；若回到官方方案，重新从 Chrome Web Store 安装官方 Playwright Extension。
+3. 运行 `tools\uninstall.ps1 -RemoveBundle -RemoveRuntime` 可清理计划任务、生成的 bundle 与运行时；`repo`、源代码及 `extension/pairing.json` 不会被删除。要彻底清理可手动删除 `%USERPROFILE%\dsh-chrome-bridge`。
+
+## 安全模型
+
+- **权限**：扩展继承官方 Playwright Extension 的高权限：`debugger`、`tabGroups`、`tabs`、`storage`、`activeTab`、`<all_urls>`，另加 `alarms` 用于自更新检测。它可调试被授权标签页中的内容，请只信任本仓库代码并自行审计。
+- **自动配对条件**：仅本机回环 WebSocket relay + 每机 `pairing.json` 随机令牌（`PLAYWRIGHT_MCP_EXTENSION_TOKEN`）匹配才自动连接，不需要 Allow；无令牌/令牌错误仍不会自动接管。
+- **Tag 所有权**：客户端只拥有自己新创建的标签组、打开的新标签或被拖入其组的标签；其他已有标签不属于它，除非用户手动添加。
+- **令牌**：`extension/pairing.json` 在 `.gitignore`；README、日志、`install.json`、Git 提交均不含令牌。怀疑泄露时删除该文件并重新运行 `install.ps1`，然后重载扩展即可换新令牌；不要把文件内容发到聊天。
+- **共享登录态**：Agent 在你真实 Chrome 中操作会使用当前登录会话；写操作（提交表单、发送消息、支付等）仍应遵循你在 DSH 中的授权。不要将网银、邮箱主账号或生产后台等敏感标签页拖入自动化标签组。
+
+## 仓库结构
+
+```text
+extension-src/         Playwright Extension 0.7.0 的薄 fork 源码（TypeScript/React/Vite）
+extension/             已构建解压扩展（Chrome 加载此目录；pairing.json 不提交）
+dsh-plugin/            原生 DSH Host 插件 @local/dsh-chrome-bridge
+tools/
+  build-extension.mjs  确定性构建 + buildId + 生成 extension/
+  install.ps1          便携安装器
+  mcp-entry.mjs        读取每机令牌并内联启动官方 Playwright MCP
+  sync.ps1             GitHub/Gitee 双向同步
+  status.ps1           只读状态诊断
+  uninstall.ps1        回滚清理
+artwork/               图标母版（生成的肥鱼+浏览器）
+licenses/playwright/   上游 LICENSE、NOTICE
+```
+
+## 致谢与许可
+
+DSH Chrome Bridge 基于 Microsoft Playwright Extension 0.7.0（Apache-2.0）修改，保留原文件版权头；主要改动：每机配对令牌、自动连接适配、`alarms` 自更新/自 reload、管理页 DSH 信息与中文/英文图标标题、品牌图标。自动化引擎使用官方 `@playwright/mcp@0.0.88` 与 `playwright-core`（Apache-2.0），本项目不复制、不修改它们。原版与衍生作品均受 Apache-2.0 约束；详见 `LICENSE`、`THIRD_PARTY_NOTICES.md`、`CHANGELOG.md`。

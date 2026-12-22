@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "name": "dsh-chrome-bridge",
+  "displayName": "DSH Chrome Bridge",
+  "version": "0.8.0",
+  "buildId": "0.8.0+12bbaeea7e3b",
+  "upstream": "playwright-extension@0.7.0",
+  "protocolVersions": [
+    2,
+    3
+  ]
+}

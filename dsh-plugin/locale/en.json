@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "DSH Chrome Bridge",
+    "description": "Pairs with the DSH Chrome Bridge unpacked extension and gives each DSH session its own background Chrome tab group, named after the session, using your real Chrome login state."
+  }
+}

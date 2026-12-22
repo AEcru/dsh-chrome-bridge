@@ -1,0 +1,13 @@
+# Dependencies and intermediate build output
+node_modules/
+extension-src/node_modules/
+extension-src/dist/
+
+# Per-machine secret: never commit or print the pairing token
+extension/pairing.json
+
+# Local test artifacts
+.playwright-mcp/
+*.log
+Thumbs.db
+.DS_Store

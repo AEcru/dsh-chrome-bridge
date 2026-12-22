@@ -1,0 +1,3 @@
+- insert:
+    - id: dsh-chrome-bridge
+      name: '@local/dsh-chrome-bridge'

@@ -1,0 +1,17 @@
+{
+  "name": "dsh-chrome-bridge",
+  "version": "0.8.0",
+  "private": true,
+  "description": "DSH-adapted Chrome extension and portable bridge for DeepSeek Harness: zero-click local pairing, background tabs, Git-driven updates.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "build": "node tools/build-extension.mjs",
+    "typecheck": "npm --prefix extension-src run typecheck",
+    "status": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/status.ps1",
+    "sync": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/sync.ps1"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
