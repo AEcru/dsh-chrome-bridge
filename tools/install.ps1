@@ -67,6 +67,7 @@ function New-PairingToken {
 }
 
 try {
+    . (Join-Path $PSScriptRoot 'sync-task.ps1')
     if ($env:OS -ne 'Windows_NT') { throw 'DSH Chrome Bridge installer supports Windows only.' }
     $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).Path
     $root = Split-Path -Parent $RepoRoot
@@ -187,14 +188,12 @@ try {
     if (-not $NoSyncTask) {
         $syncScript = Join-Path $RepoRoot 'tools\sync.ps1'
         if ($gitPath -and (Test-Path -LiteralPath $syncScript)) {
-            $psExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-            $tr = '"' + $psExe + '" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $syncScript + '"'
-            $taskOut = @(& schtasks.exe /Create /F /SC MINUTE /MO 5 /TN $taskName /TR $tr 2>&1)
-            if ($LASTEXITCODE -eq 0) {
+            try {
+                $taskState = Register-DshSyncTask -TaskName $taskName -SyncScript $syncScript
                 $taskRegistered = $true
-                Say "sync task registered: $taskName (every 5 minutes)"
-            } else {
-                Say ("WARN: could not register scheduled task: " + (($taskOut | ForEach-Object { "$_" }) -join ' '))
+                Say ("sync task registered: {0} (daily at {1})" -f $taskName, (@($taskState.expectedTimes) -join ', '))
+            } catch {
+                Say ("WARN: could not register scheduled task: " + $_.Exception.Message)
             }
         } else {
             Say 'WARN: git or sync script missing; scheduled sync task was not registered.'
@@ -236,6 +235,7 @@ try {
         buildId = [string]$buildInfo.buildId
         syncTaskName = $taskName
         syncTaskRegistered = $taskRegistered
+        syncScheduleTimes = @(Get-DshSyncScheduleTimes)
         syncScript = (Join-Path $RepoRoot 'tools\sync.ps1')
         statusScript = (Join-Path $RepoRoot 'tools\status.ps1')
         ruleScript = $ruleScript

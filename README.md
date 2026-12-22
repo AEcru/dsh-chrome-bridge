@@ -80,7 +80,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$repo\tools\install.ps1
 3. 生成每机随机令牌到 `repo\extension\pairing.json`（**已 gitignore，绝不提交或显示**）。
 4. 把 `repo\dsh-plugin` 复制为 `<root>\dsh-bundle`（原生 Host 插件）。
 5. 写入 `<root>\state\install.json`。
-6. 默认注册当前用户计划任务 `DSH Chrome Bridge Sync`（每 5 分钟跑一次 `tools\sync.ps1`）；不需要自动更新时加 `-NoSyncTask`。
+6. 默认注册当前用户计划任务 `DSH Chrome Bridge Sync`（每天 08:00、20:00 各运行一次 `tools\sync.ps1`；其余时间不自动运行，需要时仍可手动运行 `tools\sync.ps1`）；不需要自动更新时加 `-NoSyncTask`。
 7. 幂等更新 DSH 全局规则 `<DSH_HOME>\AGENTS.md`（默认 `%USERPROFILE%\.dsh\AGENTS.md`）：写入/刷新「浏览器操作优先级」受管规则块，并把旧的浏览器自动化规则合并到新优先级。修改前备份到 `<root>\state\rule-backups\`。
 
 安装参数：`-ChromeProfileDirectory "Default"` 默认连 Chrome 的 `Default` 配置；若目标机 Chrome 的主配置目录不是 `Default`（`chrome://version` 的「个人资料路径/Profile Path」最后一级，如 `Profile 1`），请用 `-ChromeProfileDirectory "Profile 1"` 安装，之后 `mcp-entry.mjs` 会自动向 Playwright MCP 传递 `--profile-dir-name`。安装失败时会写入 `<root>\state\install-error.json`，成功重装会清除该文件。
@@ -121,7 +121,7 @@ DSH Agent 调用自己的插件管理工具：
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$repo\tools\status.ps1"
 ```
 
-应显示 `ready on disk : True`、`pairing : valid`、`global dsh rule : current`、`sync task : ... [registered=True]`；`version/build` 以当时实际输出为准，不要复制进固定提示词。
+应显示 `ready on disk : True`、`pairing : valid`、`global dsh rule : current`、`sync task : ... [registered=True]`、`sync schedule : ... [state=current]`；`version/build` 以当时实际输出为准，不要复制进固定提示词。
 
 同时确认全局规则已生效：
 
@@ -155,7 +155,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$repo\tools\apply-dsh-r
 - 维护脚本：`tools/apply-dsh-rule.ps1`。它通过 `<!-- BEGIN DSH Chrome Bridge managed rule -->` / `<!-- END DSH Chrome Bridge managed rule -->` 标记幂等替换受管块；若发现文件里有旧浏览器规则行（旧版“必须优先使用自带的浏览器操作插件/工具”），会替换为指向新受管块的对应条款；若文件中标记不完整则拒绝修改并报错。
 - 自动化时机：
   - `tools/install.ps1`：新机器安装完成前自动应用规则。
-  - `tools/sync.ps1`：每次 Git 同步（包括拉取远端对 `rules/browser-preference.md` 的更新）在整合提交后自动重新应用，使每台机器的全局规则跟随仓库更新。计划任务触发时若检测到本地文件在最近 45 秒内仍在被编辑，会跳过本轮自动提交/推送，避免把半成品提交上去；`-CommitNow` 可显式立即提交。
+  - `tools/sync.ps1`：每次 Git 同步（包括拉取远端对 `rules/browser-preference.md` 的更新）在整合提交后自动重新应用，使每台机器的全局规则跟随仓库更新。它还会校准本机已注册的 `DSH Chrome Bridge Sync` 计划任务：若触发器不是每日 08:00、20:00，就改为该周期；因此其他设备用旧脚本拉取到新版后，下一次同步运行即可自动采用新周期，无需重装。未注册或已被禁用的任务不会被自动创建、修改或启用。计划任务触发时若检测到本地文件在最近 45 秒内仍在被编辑，会跳过本轮自动提交/推送，避免把半成品提交上去；`-CommitNow` 可显式立即提交。
   - `tools/uninstall.ps1`：默认移除受管块并把之前替换的那一行还原为旧的通用规则（加 `-KeepRule` 可保留规则块）。
 - 安全：每次实际修改前将原 `AGENTS.md` 备份到 `<root>\state\rule-backups\AGENTS-<时间>.md`（保留最近 10 份）；只改受管块与已知旧规则行，不触碰其他全局规则。脚本位于 PS 5.1 时需保留 UTF-8 BOM（`.ps1` 含中文替换文本）。
 - **只作用于 DSH、避免污染 Codex 等其他 Agent**：`apply-dsh-rule.ps1` 写入时先用临时文件生成新内容，再替换 DSH 自己的目录项，**不会穿透硬链接就地写入**。若发现 `<DSH_HOME>\AGENTS.md` 与其他文件（例如 `~/.codex/AGENTS.md`）是同一硬链接，会先分离 DSH 的路径并保留其他链接文件的原有内容；不要手动把 `.dsh/AGENTS.md` 与 `.codex/AGENTS.md` 建立硬链接。执行 `-Check` 若发现目标仍有多个硬链接，会显示 `NOTE` 提醒（不修改文件）。
@@ -177,7 +177,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\apply-dsh-rule.ps1
 
 - Git 仓库 `main` 分支同时是源码与可加载构建的发布载体：`extension-src/` 为 fork 源码，`extension/` 为已构建解压扩展，`dsh-plugin/` 为原生插件，`tools/` 为安装/同步/诊断。
 - 远端约定：`github` → `https://github.com/AEcru/dsh-chrome-bridge.git`，`gitee` → `https://gitee.com/aecru/dsh-chrome-bridge.git`；本地 `main` 双向同步。
-- 计划任务 `DSH Chrome Bridge Sync` 每 5 分钟运行 `tools/sync.ps1`（也可手动运行）：
+- 计划任务 `DSH Chrome Bridge Sync` 每天 08:00、20:00（本机时间）各运行一次 `tools/sync.ps1`；其余时间不自动同步，可随时手动运行 `tools/sync.ps1`（或 `npm run sync`）：
   1. 若工作区有本地改动，先重建 `extension/` 并自动提交（提交信息含机器名与时间）。
   2. 分别 fetch `github` 与 `gitee`；可达远端的最新 `main` 先 fast-forward / rebase 到本地。
   3. 若源代码变化，确定性重建 `extension/`（`build-info.json` 的 `buildId` 由源码、manifest、package 与图标哈希派生）。
@@ -186,6 +186,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\apply-dsh-rule.ps1
 - 仅改 `extension-src` 或图标而不手动构建也可以：同步脚本会在提交前重建并纳入提交。目标机拉取后得到已构建的 `extension/`。
 - **扩展自更新**：`extension/background.ts` 每分钟（`chrome.alarms`）比对运行中 `buildId` 与磁盘 `build-info.json`；不同则暂存更新并显示 `UPD` 徽标；当**没有已连接客户端**时 `chrome.runtime.reload()`。若浏览器正被 DSH 会话连接，更新会等待断开（禁用/重载插件、关闭 DSH 或 Chrome 重启）后应用；重载连接页会自动刷新到新 build。`state/sync-status.json` 记录 Git 状态。
 - 新机器/本机都可以修改并推送；拉取只读不需要凭据（公开仓库），推送需本机有 GitHub/Gitee push 凭据。两台机器同时改同一行可能触发冲突，此时同步停止并保留冲突提示，由 DSH 人工/代理解决后再提交。
+- 计划任务定义集中在 `tools/sync-task.ps1`（每日 `08:00`、`20:00`）；`tools/status.ps1` 显示实际触发器与状态（`current` / `drifted` / `disabled` / `missing`）。把该定义的改动推送到仓库后，其他已安装设备在下一次同步运行时会自动校准本机触发器。
 - 想先检查而不推送：`powershell -File tools\sync.ps1 -NoPush`。
 
 ## 工具与命令
@@ -195,7 +196,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\apply-dsh-rule.ps1
 | `powershell -File tools\install.ps1` | 首次安装/重建环境，生成 `pairing.json`、原生 `dsh-bundle`、计划任务 |
 | `powershell -File tools\install.ps1 -NoSyncTask -SkipBuild` | 只补齐令牌/bundle/状态，不改计划任务与构建 |
 | `powershell -File tools\status.ps1` / `-Json` | 只读诊断：配对、运行时、bundle、Git、同步状态；不打印 token |
-| `powershell -File tools\sync.ps1`（可加 `-CommitNow` / `-NoPush`） | 立即执行一次双向同步；默认对刚编辑的文件等待 45 秒静默期，`-CommitNow` 立即提交 |
+| `powershell -File tools\sync.ps1`（可加 `-CommitNow` / `-NoPush`） | 立即执行一次双向同步（并把本机已注册的计划任务校准为每日 08:00、20:00）；默认对刚编辑的文件等待 45 秒静默期，`-CommitNow` 立即提交 |
 | `powershell -File tools\apply-dsh-rule.ps1`（可加 `-Check`/`-Remove`） | 检查、应用或移除全局 DSH 浏览器优先规则；备份在 `state\rule-backups` |
 | `powershell -File tools\uninstall.ps1` | 回滚：移除计划任务并移除受管全局规则（`-KeepRule` 保留规则）；可加 `-RemoveBundle -RemoveRuntime` |
 | `npm run build`（在 `repo`） | 仅重建 `extension/` 并更新 `build-info.json` |

@@ -11,9 +11,10 @@
     - Pushes fast-forward updates to each reachable remote.
     - Never force-pushes and never stores or logs pairing tokens.
 
-    Intended to run from a per-user scheduled task every few minutes and from
-    tools/status.ps1 for diagnosis. Exit code 0 means fully in sync; non-zero
-    records the error in <install-root>\state\sync-status.json.
+    Intended to run from a per-user scheduled task twice a day (08:00 and 20:00
+    local time), and to be run manually whenever an immediate sync is needed.
+    Exit code 0 means fully in sync; non-zero records the error in
+    <install-root>\state\sync-status.json.
 #>
 [CmdletBinding()]
 param(
@@ -33,6 +34,8 @@ $statusFile = Join-Path $stateDir 'sync-status.json'
 $logFile = Join-Path $stateDir 'sync.log'
 $lockFile = Join-Path $stateDir 'sync.lock'
 $branch = 'main'
+$syncTaskHelper = Join-Path $PSScriptRoot 'sync-task.ps1'
+if (Test-Path -LiteralPath $syncTaskHelper) { . $syncTaskHelper }
 
 if (-not (Test-Path -LiteralPath $stateDir)) { New-Item -ItemType Directory -Force -Path $stateDir | Out-Null }
 
@@ -86,6 +89,7 @@ $result = [ordered]@{
     remotesReachable = @()
     remotesUnreachable = @()
     globalRule = $null
+    schedule = $null
     skipped = $null
     error = $null
 }
@@ -121,6 +125,21 @@ try {
     if (-not $nodePath) {
         $nodeCmd = Get-Command node.exe -ErrorAction SilentlyContinue | Select-Object -First 1
         if ($nodeCmd) { $nodePath = $nodeCmd.Source }
+    }
+
+    # Keep the installed auto-sync task aligned with this repository version.
+    # Machines that pull a newer script adopt the current cadence on their next
+    # run without reinstalling. Missing or disabled tasks are left alone.
+    if (Get-Command Update-DshSyncScheduleIfNeeded -ErrorAction SilentlyContinue) {
+        try {
+            $taskName = 'DSH Chrome Bridge Sync'
+            if ($install -and $install.syncTaskName) { $taskName = [string]$install.syncTaskName }
+            $scheduleState = Update-DshSyncScheduleIfNeeded -TaskName $taskName
+            $result.schedule = $scheduleState
+            Write-Log ("Sync schedule: daily at {0} [{1}]" -f ((Get-DshSyncScheduleTimes) -join ', '), $scheduleState)
+        } catch {
+            Write-Log ("WARN: could not update sync task schedule: " + $_.Exception.Message)
+        }
     }
 
     function Invoke-BuildIfPossible {

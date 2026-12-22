@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Scheduled sync cadence changed from every 5 minutes to twice daily at 08:00 and 20:00 local time; manual `tools/sync.ps1` runs remain available at any time. `tools/sync-task.ps1` is now the shared schedule definition and task helper for `install.ps1`, `sync.ps1` and `status.ps1`; an already-registered enabled task is reconciled automatically on the next sync run after a machine pulls this version, so existing machines adopt the new cadence without reinstalling. Missing or disabled tasks are left alone.
+
 ## 0.8.0 — DSH Chrome Bridge
 
 First public DSH-adapted fork of Playwright Extension 0.7.0.

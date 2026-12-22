@@ -10,6 +10,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'sync-task.ps1')
 if (-not $RepoRoot) { $RepoRoot = Split-Path -Parent $PSScriptRoot }
 $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).Path
 $root = Split-Path -Parent $RepoRoot
@@ -76,12 +77,9 @@ if (Test-Path -LiteralPath (Join-Path $RepoRoot '.git')) {
 }
 
 $taskName = 'DSH Chrome Bridge Sync'
-$taskRegistered = $false
-if ($install -and $install.syncTaskName) { $taskName = $install.syncTaskName }
-try {
-    & schtasks.exe /Query /TN $taskName 2>$null | Out-Null
-    $taskRegistered = ($LASTEXITCODE -eq 0)
-} catch { $taskRegistered = $false }
+if ($install -and $install.syncTaskName) { $taskName = [string]$install.syncTaskName }
+$scheduleState = Get-DshSyncScheduleState -TaskName $taskName
+$taskRegistered = [bool]$scheduleState.registered
 
 $status = [ordered]@{
     schemaVersion = 1
@@ -102,6 +100,12 @@ $status = [ordered]@{
     dshRule = [ordered]@{ path = $agentsRuleFile; status = $ruleStatus }
     syncTaskName = $taskName
     syncTaskRegistered = $taskRegistered
+    syncSchedule = [ordered]@{
+        expectedDailyTimes = @($scheduleState.expectedTimes)
+        actual = @($scheduleState.actual)
+        matches = [bool]$scheduleState.matches
+        state = [string]$scheduleState.state
+    }
     git = $gitInfo
     lastSync = $syncStatus
 }
@@ -124,6 +128,9 @@ Write-Host ("  global dsh rule: {0} ({1})" -f $ruleStatus, $agentsRuleFile)
 Write-Host ("  git           : branch={0} commit={1} dirty={2}" -f $gitInfo.branch, $gitInfo.commit, $gitInfo.dirty)
 Write-Host ("  remotes       : {0}" -f ($gitInfo.remotes -join ', '))
 Write-Host ("  sync task     : {0} [registered={1}]" -f $taskName, $taskRegistered)
+$expectedSchedule = @($scheduleState.expectedTimes) -join ', '
+$actualSchedule = if (@($scheduleState.actual).Count -gt 0) { @($scheduleState.actual) -join '; ' } else { 'none' }
+Write-Host ("  sync schedule : daily at {0} (local), actual: {1} [state={2}]" -f $expectedSchedule, $actualSchedule, $scheduleState.state)
 if ($syncStatus) {
     Write-Host ("  last sync     : {0} ok={1} pushed={2} error={3}" -f $syncStatus.timestamp, $syncStatus.ok, ($syncStatus.pushed -join ','), $syncStatus.error)
 } else {
