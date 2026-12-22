@@ -75,3 +75,10 @@ Environment on the development machine:
 
 - No token value from either Git provider or `extension/pairing.json` is stored in this repository or printed by the scripts.
 - Temporary probe files and generated test tabs were removed; the remaining Chrome window contains only the user's tabs. Re-running the final installer + bundle reload completed with the native plugin active, two attached processes for two running agents, and no test tabs left. The locally installed sync scheduled task is enabled.
+
+## Daily sync schedule update
+
+- On 2026-12-22 the local Windows task `DSH Chrome Bridge Sync` was changed from a 5-minute repetition to two daily triggers at 08:00 and 20:00 local time (machine time zone +08:00). `tools/status.ps1` reported `sync schedule : daily at 08:00, 20:00 (local), actual: daily 08:00; daily 20:00 [state=current]`; `Get-ScheduledTaskInfo` reported the next run as `2026-12-23 08:00:00`, with no run at 23:03 after the change.
+- Commit `9a644b8` introduced `tools/sync-task.ps1` as the shared schedule helper for `install.ps1` (registers daily triggers), `sync.ps1` (reconciles an existing task), and `status.ps1` (read-only diagnostics). README and CHANGELOG were updated.
+- Windows PowerShell 5.1 parsed all `tools/*.ps1` scripts without errors. Isolated temporary-task tests (removed afterward) verified: legacy 5-minute trigger → `updated` to daily 08:00/20:00 with the existing action preserved; second run → `unchanged`; missing task → `not-registered` without creating one; disabled task → left disabled; `Register-DshSyncTask` → daily triggers with the hidden PowerShell action. No temporary tasks remained.
+- Commit `9a644b8` was pushed to `origin` (Gitee) and matched `git ls-remote origin refs/heads/main`. A manual `tools/sync.ps1` run exited 0, logged `Sync schedule: daily at 08:00, 20:00 [unchanged]`, and `state/sync-status.json` recorded `ok=true`, `schedule=unchanged`, `commit=9a644b82a6d6cd6b46e62bf72bca0c39d1552214`.
