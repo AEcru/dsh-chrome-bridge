@@ -49,10 +49,11 @@ Environment on the development machine:
 
 - Initial commit `48ec98f` pushed to GitHub `AEcru/dsh-chrome-bridge` and Gitee `aecru/dsh-chrome-bridge`.
 - `tools/sync.ps1` auto-committed local README update (`ccfdf5c`), rebuilt, and pushed/backfilled both remotes. A transient GitHub network error occurred during one push but the commit arrived; rerunning sync completed with both remotes at the same commit.
-- This `docs/VERIFICATION.md` change was made in a separate clone from GitHub to exercise “another machine pushes → local sync pulls and forwards to Gitee”.
+- `docs/VERIFICATION.md` was first committed from a separate clone (`687d44d`) and pushed only to GitHub. Local `tools/sync.ps1` initially exposed a Windows PowerShell 5.1 bug: normal Git stderr progress was turned into a terminating `NativeCommandError`. `Invoke-Git` was fixed to capture stderr under `ErrorActionPreference=Continue` and judge only by exit code. The next sync auto-committed the fix, rebased it onto GitHub's `687d44d`, verified the rebuilt extension was unchanged, and pushed both remotes (`9a50e54`).
+- Final installer run registered the current-user scheduled task `DSH Chrome Bridge Sync` (every 5 minutes; status Ready). `schtasks /Run` executed it once and updated `state/sync-status.json` with `ok: true`. Scheduled-task operation is verified, as is a real two-way link: GitHub-only commit from the second clone → local pull/rebase → Gitee push, with GitHub, Gitee and local at the same commit.
 - GitHub repository is public. Gitee repository was created via API as private despite requesting public; API PATCH visibility attempts returned HTTP 400. GitHub is the anonymous fallback; make Gitee public in its settings if anonymous Gitee pulls are needed, or configure Gitee credentials on target machines.
 
 ## Cleanup and privacy
 
 - No token value from either Git provider or `extension/pairing.json` is stored in this repository or printed by the scripts.
-- Temporary probe files and generated test tabs were removed; user Chrome tabs were restored to the user's active tab after test cleanup. The locally installed sync scheduled task is enabled after final installer run.
+- Temporary probe files and generated test tabs were removed; the remaining Chrome window contains only the user's tabs. Re-running the final installer + bundle reload completed with the native plugin active, two attached processes for two running agents, and no test tabs left. The locally installed sync scheduled task is enabled.

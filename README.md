@@ -35,6 +35,7 @@ DSH 应按本文「DSH 自动安装协议」执行；不需要用户手工复制
 
 - 已实测：Windows、DSH Desktop `0.3.0-rc.4`、Google Chrome `147.0.7727.56`、Playwright Extension 同 ID 解压版 `0.8.0`、`@playwright/mcp@0.0.88`。
 - 仅面向 Windows + 标准 Google Chrome + DSH Desktop（当前设计范围）。其他 Chromium/系统需自行适配。
+- 更完整的构建、配对、后台、会话命名、自更新与双远端同步证据见 [`docs/VERIFICATION.md`](docs/VERIFICATION.md)。
 - 扩展沿用官方 Playwright Extension 的扩展 ID `mmlmfjhmonkocbjadbfplnigmagldckm` 以便未修改的 Playwright MCP 直接连接；因此目标 Chrome 里**不能同时启用商店版 Playwright Extension**，加载本解压扩展前请先移除/禁用商店版。
 - Chrome 147 缺少 `--open-in-background` 支持：DSH 某会话**首次**建立连接时，连接页可能短暂在前台打开并占用活动标签；自动连接无需点击，连接建立后的导航、新建标签都在后台。Chrome `158.0.8127.2+` 支持配合 token 后台打开连接页。
 - 会话标题在首次挂载时固化；之后人工重命名会话不会自动修改已创建的 Chrome 标签组，重连/重启 DSH 后生效。
