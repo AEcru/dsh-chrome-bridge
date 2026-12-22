@@ -27,6 +27,7 @@ DSH 应按本文「DSH 自动安装协议」执行；不需要用户手工复制
 | 资源开销 | 手工启动客户端 | 懒挂载：未被使用的历史会话不启动进程；每个已连接会话仅 **1 个** Node 进程（CLI 同进程加载） |
 | 更新 | 商店自动更新；解压版手工重载 | GitHub + Gitee 双向同步脚本：自动提交/拉取/重建/推送；扩展检测到新 build 且空闲时自 reload |
 | DSH 诊断 | 扩展管理页查看连接 | `tools/status.ps1`（磁盘/同步/Git 状态）、`state/native-plugin.log`、`state/mcp-entry.log`、`state/sync-status.json` |
+| 全局规则 | 无内置偏好 | 自动维护 DSH 全局 `AGENTS.md` 受管规则：浏览器/网页操作优先使用 `mcp__dsh-chrome__browser_*` 后台操作，不默认抢占 Chrome 窗口 |
 | 分发 | Chrome Web Store | 公开 Git 仓库；解压目录一次加载后，新机器可由 DSH 电脑操作自动加载，无需商店 |
 
 **诚实边界**：网页自动化的底层能力与性能仍来自官方 `@playwright/mcp@0.0.88` / Playwright（保持未修改，协议兼容），本项目的“超越”在于 DSH 原生多会话集成、免手工授权、可迁移性与自动运维；不声称网页点击/快照本身比官方引擎更快。
@@ -79,6 +80,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$repo\tools\install.ps1
 4. 把 `repo\dsh-plugin` 复制为 `<root>\dsh-bundle`（原生 Host 插件）。
 5. 写入 `<root>\state\install.json`。
 6. 默认注册当前用户计划任务 `DSH Chrome Bridge Sync`（每 5 分钟跑一次 `tools\sync.ps1`）；不需要自动更新时加 `-NoSyncTask`。
+7. 幂等更新 DSH 全局规则 `<DSH_HOME>\AGENTS.md`（默认 `%USERPROFILE%\.dsh\AGENTS.md`）：写入/刷新「浏览器操作优先级」受管规则块，并把旧的浏览器自动化规则合并到新优先级。修改前备份到 `<root>\state\rule-backups\`。
 
 输出 `INSTALL_OK` 后，记住 `extension` 与 `bundle` 路径（在 `install.json` 也可读）。
 
@@ -116,6 +118,14 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$repo\tools\status.ps1"
 
 应显示 `ready on disk : True`、`pairing : valid`、`version/build : 0.8.0 / 0.8.0+<hash>`。
 
+同时确认全局规则已生效：
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$repo\tools\apply-dsh-rule.ps1" -Check
+```
+
+输出 `unchanged` 表示 `<DSH_HOME>\AGENTS.md` 已包含当前受管规则；若刚安装且 DSH 正在运行，规则通常在下一条用户消息或新会话中生效。
+
 随后在新的 DSH 会话或现有会话的下一轮中，直接让 DSH 使用 `mcp__dsh-chrome__browser_tabs`、`browser_navigate`、`browser_snapshot` 等工具。首次浏览器调用：
 
 - 不应再询问 token、不出现需要点击的 Allow/选标签页；
@@ -132,6 +142,24 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$repo\tools\status.ps1"
 3. `mcp-entry.mjs` 从 `extension/pairing.json` 读取每机令牌，设置 `PLAYWRIGHT_MCP_EXTENSION_TOKEN`，随后**同进程**加载固定版本的 Playwright MCP CLI（每个已连接会话只有 1 个 Node 进程），模式为 `--extension --background`。
 4. 每个会话拥有独立的 MCP 客户端与 Chrome 标签组，互不共享；工具名对所有会话保持 `mcp__dsh-chrome__browser_*`、`mcp__dsh-chrome__browser_tabs` 等一致形式。
 5. 卸载插件或 Agent 销毁时释放对应 MCP 客户端。默认 `idleDisposeMs=0`（不自动回收正在使用的会话）；安装时可传 `-IdleDisposeMinutes N` 做实验。
+
+## 全局 DSH 规则自动维护
+
+- 规则唯一真源：`rules/browser-preference.md`。内容明确规定：**需要操作浏览器或网页时优先使用 DSH Chrome Bridge 的 `mcp__dsh-chrome__browser_*` 工具后台操作**，复用用户真实 Chrome 登录态；不要默认用 `cua_run_code` 接管 Chrome 窗口；只有工具缺失、插件未启用/加载失败、连接失败或任务不适用时才降级到 `cua_run_code` 或其他浏览器工具；写操作仍须用户明确授权。
+- 目标文件：`<DSH_HOME>\AGENTS.md`。`DSH_HOME` 依次取 `$env:DSH_HOME`、`$env:DSH_PROFILE_DIR` 的上两级、默认 `%USERPROFILE%\.dsh`；这是 DSH 启动时自动加载的全局用户规则。
+- 维护脚本：`tools/apply-dsh-rule.ps1`。它通过 `<!-- BEGIN DSH Chrome Bridge managed rule -->` / `<!-- END DSH Chrome Bridge managed rule -->` 标记幂等替换受管块；若发现文件里有旧浏览器规则行（旧版“必须优先使用自带的浏览器操作插件/工具”），会替换为指向新受管块的对应条款；若文件中标记不完整则拒绝修改并报错。
+- 自动化时机：
+  - `tools/install.ps1`：新机器安装完成前自动应用规则。
+  - `tools/sync.ps1`：每次 Git 同步（包括拉取远端对 `rules/browser-preference.md` 的更新）在整合提交后自动重新应用，使每台机器的全局规则跟随仓库更新。
+  - `tools/uninstall.ps1`：默认移除受管块并把之前替换的那一行还原为旧的通用规则（加 `-KeepRule` 可保留规则块）。
+- 安全：每次实际修改前将原 `AGENTS.md` 备份到 `<root>\state\rule-backups\AGENTS-<时间>.md`（保留最近 10 份）；只改受管块与已知旧规则行，不触碰其他全局规则。脚本位于 PS 5.1 时需保留 UTF-8 BOM（`.ps1` 含中文替换文本）。
+- 手动命令：
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\apply-dsh-rule.ps1 -Check   # 只检查，不写
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\apply-dsh-rule.ps1           # 应用/刷新
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\apply-dsh-rule.ps1 -Remove   # 移除受管规则块
+```
 
 ## 后台浏览器的运行方式
 
@@ -162,7 +190,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$repo\tools\status.ps1"
 | `powershell -File tools\install.ps1 -NoSyncTask -SkipBuild` | 只补齐令牌/bundle/状态，不改计划任务与构建 |
 | `powershell -File tools\status.ps1` / `-Json` | 只读诊断：配对、运行时、bundle、Git、同步状态；不打印 token |
 | `powershell -File tools\sync.ps1` | 立即执行一次双向同步 |
-| `powershell -File tools\uninstall.ps1` | 回滚：移除计划任务；可加 `-RemoveBundle -RemoveRuntime` |
+| `powershell -File tools\apply-dsh-rule.ps1`（可加 `-Check`/`-Remove`） | 检查、应用或移除全局 DSH 浏览器优先规则；备份在 `state\rule-backups` |
+| `powershell -File tools\uninstall.ps1` | 回滚：移除计划任务并移除受管全局规则（`-KeepRule` 保留规则）；可加 `-RemoveBundle -RemoveRuntime` |
 | `npm run build`（在 `repo`） | 仅重建 `extension/` 并更新 `build-info.json` |
 | `npm run typecheck` | 扩展 TypeScript 检查 |
 | `npm ci --prefix extension-src --ignore-scripts` | 安装构建依赖（仅开发/本地改源码时需要） |
@@ -171,7 +200,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$repo\tools\status.ps1"
 
 1. DSH 插件管理：`plugin_manager` 移除 `@local/dsh-chrome-bridge` bundle（立即释放所有原生会话 MCP 客户端）。
 2. Chrome：`chrome://extensions` 移除/禁用「DSH Chrome Bridge」；若回到官方方案，重新从 Chrome Web Store 安装官方 Playwright Extension。
-3. 运行 `tools\uninstall.ps1 -RemoveBundle -RemoveRuntime` 可清理计划任务、生成的 bundle 与运行时；`repo`、源代码及 `extension/pairing.json` 不会被删除。要彻底清理可手动删除 `%USERPROFILE%\dsh-chrome-bridge`。
+3. 运行 `tools\uninstall.ps1 -RemoveBundle -RemoveRuntime` 可清理计划任务、移除全局受管规则、生成的 bundle 与运行时；`repo`、源代码及 `extension/pairing.json` 不会被删除。要彻底清理可手动删除 `%USERPROFILE%\dsh-chrome-bridge`。
 
 ## 安全模型
 
@@ -190,11 +219,13 @@ dsh-plugin/            原生 DSH Host 插件 @local/dsh-chrome-bridge
 tools/
   build-extension.mjs  确定性构建 + buildId + 生成 extension/
   install.ps1          便携安装器
+  apply-dsh-rule.ps1   幂等维护 DSH 全局 AGENTS.md 受管规则
   mcp-entry.mjs        读取每机令牌并内联启动官方 Playwright MCP
   sync.ps1             GitHub/Gitee 双向同步
   status.ps1           只读状态诊断
   uninstall.ps1        回滚清理
 artwork/               图标母版（生成的肥鱼+浏览器）
+rules/                 全局规则真源（browser-preference.md）
 licenses/playwright/   上游 LICENSE、NOTICE
 ```
 

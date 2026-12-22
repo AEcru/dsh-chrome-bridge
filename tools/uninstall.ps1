@@ -11,7 +11,8 @@
 param(
     [string]$RepoRoot = '',
     [switch]$RemoveBundle,
-    [switch]$RemoveRuntime
+    [switch]$RemoveRuntime,
+    [switch]$KeepRule
 )
 
 $ErrorActionPreference = 'Stop'
@@ -40,6 +41,14 @@ if ($RemoveRuntime) {
     if (Test-Path -LiteralPath $runtimeDir) {
         Remove-Item -LiteralPath $runtimeDir -Recurse -Force
         Write-Host "Removed runtime directory: $runtimeDir"
+    }
+}
+if (-not $KeepRule) {
+    $ruleScript = Join-Path $RepoRoot 'tools\apply-dsh-rule.ps1'
+    if (Test-Path -LiteralPath $ruleScript) {
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $ruleScript -Remove
+        if ($LASTEXITCODE -ne 0) { Write-Host 'WARN: global DSH rule cleanup failed; see messages above.' }
+        else { Write-Host 'Removed the DSH Chrome Bridge managed block from global DSH rules.' }
     }
 }
 

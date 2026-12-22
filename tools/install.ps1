@@ -170,6 +170,12 @@ try {
     Write-Utf8NoBom $bundlePkgPath (($bundlePkg | ConvertTo-Json -Depth 8) + "`n")
     Say "bundle=$bundleDir (native per-Session plugin)"
 
+    # --- Global DSH rule (managed block in <DSH_HOME>/AGENTS.md) -----------
+    $ruleScript = Join-Path $RepoRoot 'tools\apply-dsh-rule.ps1'
+    if (-not (Test-Path -LiteralPath $ruleScript)) { throw "Missing rule installer: $ruleScript" }
+    Say 'Applying global DSH browser-automation rule...'
+    Invoke-Native -FilePath 'powershell.exe' -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $ruleScript) -Activity 'global DSH rule update'
+
     # --- Sync scheduled task ---------------------------------------------
     $taskName = 'DSH Chrome Bridge Sync'
     $taskRegistered = $false
@@ -227,6 +233,7 @@ try {
         syncTaskRegistered = $taskRegistered
         syncScript = (Join-Path $RepoRoot 'tools\sync.ps1')
         statusScript = (Join-Path $RepoRoot 'tools\status.ps1')
+        ruleScript = $ruleScript
         idleDisposeMs = ([int]$IdleDisposeMinutes * 60000)
     }
     Write-Utf8NoBom $stateFile (($install | ConvertTo-Json -Depth 6) + "`n")

@@ -19,6 +19,8 @@ First public DSH-adapted fork of Playwright Extension 0.7.0.
 - Uses the live DSH session title from `sessionTitle.get(agent.session)` as Playwright MCP `--session-name` / tab-group title, with a distinct session colour.
 - Each attached session uses one in-process Node process (official Playwright MCP CLI loaded in-process after argv/env preparation).
 - Clean disposal on plugin unload and agent disposal; optional experimental idle release (`-IdleDisposeMinutes`, default 0 = off).
+- Global DSH rule management: source `rules/browser-preference.md`; idempotent `tools/apply-dsh-rule.ps1` writes/maintains a marked managed block in `<DSH_HOME>/AGENTS.md` making DSH Chrome Bridge (`mcp__dsh-chrome__browser_*`) the preferred background browser automation path, replacing the legacy browser-priority line while preserving other global rules and backups.
+- `tools/install.ps1` applies the rule during installation; `tools/sync.ps1` re-applies it after every Git sync/pull so rule text changes propagate automatically to each machine; `tools/uninstall.ps1` removes the block and restores the legacy line (with `-KeepRule` opt-out).
 
 ### Distribution and operations
 

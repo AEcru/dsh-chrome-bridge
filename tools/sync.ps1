@@ -84,6 +84,7 @@ $result = [ordered]@{
     pushed = @()
     remotesReachable = @()
     remotesUnreachable = @()
+    globalRule = $null
     error = $null
 }
 $exitCode = 1
@@ -215,6 +216,27 @@ try {
                 Write-Log "Committed regenerated build: $msg"
             }
         }
+    }
+
+    # 4b. Keep the global DSH browser preference in sync with the repository template.
+    $ruleScript = Join-Path $RepoRoot 'tools\apply-dsh-rule.ps1'
+    if (Test-Path -LiteralPath $ruleScript) {
+        $psExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+        $previousPreference = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try {
+            $ruleOutput = @(& $psExe -NoProfile -ExecutionPolicy Bypass -File $ruleScript 2>&1)
+            $ruleCode = $LASTEXITCODE
+        } finally {
+            $ErrorActionPreference = $previousPreference
+        }
+        $ruleText = (($ruleOutput | ForEach-Object { "$_" }) -join ' ').Trim()
+        if ($ruleCode -ne 0) { throw "Global DSH rule update failed: $ruleText" }
+        $result.globalRule = $ruleText
+        Write-Log "Global DSH rule: $ruleText"
+    } else {
+        $result.globalRule = 'rule script not found'
+        Write-Log 'WARN: tools/apply-dsh-rule.ps1 not found; global DSH rule was not refreshed'
     }
 
     # 5. Push updates to each reachable remote; never force.

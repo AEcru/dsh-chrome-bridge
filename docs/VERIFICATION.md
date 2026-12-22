@@ -45,6 +45,14 @@ Environment on the development machine:
 - After source UI changes, disk build `0.8.0+12bbaeea7e3b` was loaded by disabling/re-enabling the DSH bundle (disconnect releases clients); reopened management page showed `0.8.0+12bbaeea7e3b` and the updated “DSH Chrome Bridge” heading. The `buildId` covers source, manifest, package and icons.
 - Not yet verified in real time: update reload while a DSH client connection is active and idle — by design reload is deferred until no client is connected; verify behavior after Git sync with active/idle sessions before relying on that mode.
 
+## Global DSH rule maintenance
+
+- Source template `rules/browser-preference.md` contains a marked `浏览器操作优先级（DSH Chrome Bridge）` block requiring browser/web automation to prefer `mcp__dsh-chrome__browser_*`, not to default to `cua_run_code` on the Chrome window, and to fall back only when the bridge tools are unavailable/fail.
+- `tools/apply-dsh-rule.ps1` applied the rule to this machine's `C:\Users\admin\.dsh\AGENTS.md`: the legacy browser rule at line 7 was replaced and the managed block was appended at the end (inside the file's BEGIN/END markers). The preceding 15,321-byte file was backed up to `<install-root>\state\rule-backups\AGENTS-20261222-120052-306.md`; running the script again reported `unchanged` (idempotent).
+- DSH reloaded the updated global rules on the next model step (new instructions appeared in the following system reminder), confirming the global rule takes effect without a manual copy.
+- Tested on a temporary copy of `AGENTS.md`: first apply installs the block, second apply reports `unchanged`, `-Remove` removes the block and restores the original legacy line; only trailing blank lines differed after the round trip.
+- `tools/install.ps1` calls the rule application automatically. `tools/sync.ps1` calls it after integrating remote changes and recording the result in `sync-status.json.globalRule`; this propagation is exercised below.
+
 ## Git distribution
 
 - Initial commit `48ec98f` pushed to GitHub `AEcru/dsh-chrome-bridge` and Gitee `aecru/dsh-chrome-bridge`.
