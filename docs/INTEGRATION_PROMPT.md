@@ -29,6 +29,6 @@
 5. 运行状态诊断：
    powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%USERPROFILE%\dsh-chrome-bridge\repo\tools\status.ps1"
    确认 ready on disk=True、pairing=valid（不要显示其内容）、global dsh rule=current。再运行 tools\apply-dsh-rule.ps1 -Check，应返回 unchanged。
-6. 在新会话或下一轮验证：直接调用当前会话注册的 mcp__dsh-chrome__browser_tabs（不需要 load_tools），应无需人工点 Allow 即返回该会话自己的后台标签页；再用 mcp__dsh-chrome__browser_navigate 打开一个低风险页面，确认复用 Chrome 登录态且不抢占用户当前标签页。不要做提交、发送、删除、支付等写操作。若工具未出现或连接失败，按 README 异常表提示重载/重试并询问用户，不要静默改用 cua_run_code 操作 Chrome。
+6. 在新会话或下一轮验证：直接调用当前会话注册的 mcp__dsh-chrome__browser_tabs（不需要 load_tools），应无需人工点 Allow 即返回该会话自己的后台标签页；再用 mcp__dsh-chrome__browser_navigate 打开一个低风险页面，确认复用 Chrome 登录态，并核对连接建立后的导航/新标签不抢占用户当前标签页（旧版 Chrome 首次连接时连接页可能短暂前台打开，参见 README 限制说明，不算配对失败）。不要做提交、发送、删除、支付等写操作。若工具未出现或连接失败，按 README 异常表提示重载/重试并询问用户，不要静默改用 cua_run_code 操作 Chrome。
 7. 向用户汇报：仓库路径与提交、扩展加载结果、DSH bundle 状态、全局规则状态、同步任务状态、验证结果和未验证限制。若目标机需要推送更新但缺少 GitHub/Gitee 凭据，提醒用户配置；不要把凭据发到对话或写入文件。
 ```
