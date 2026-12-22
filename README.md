@@ -15,6 +15,7 @@
 > 请读取 `https://github.com/AEcru/dsh-chrome-bridge` 的 README，按「DSH 自动安装协议」为我安装并验证 DSH Chrome Bridge。GitHub 无法访问时改用 `https://gitee.com/aecru/dsh-chrome-bridge`。不要输出、提交或回传 `extension/pairing.json` 的内容或任何令牌。
 
 DSH 应按本文「DSH 自动安装协议」执行；不需要用户手工复制 token、逐次点 Allow 或逐个创建 bundle。
+可直接复制给目标机 DSH 的完整版提示词也保存在 [`docs/INTEGRATION_PROMPT.md`](docs/INTEGRATION_PROMPT.md)。
 
 ## 为什么它比单用官方 Playwright Extension 更适合 DSH
 
