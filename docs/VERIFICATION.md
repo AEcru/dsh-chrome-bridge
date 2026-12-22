@@ -1,0 +1,58 @@
+# Verification record — 2026-12-22
+
+Environment on the development machine:
+
+- Windows 11, Node.js 24.16.0, npm 11.13.0, Git 2.54.0
+- DSH Desktop 0.3.0-rc.4 (`DSH_PROFILE=desktop`)
+- Google Chrome 147.0.7727.56; Edge 159.0.4402.72 also present
+- Playwright Extension upstream 0.7.0 → DSH Chrome Bridge fork 0.8.0
+- Official `@playwright/mcp@0.0.88` pinned under `<install-root>\runtime`
+
+## Build and load
+
+- `npm ci --prefix extension-src --ignore-scripts` installed 46 build packages; `npm run typecheck` passed for both `tsconfig.json` and `tsconfig.ui.json`.
+- Vite 8.1.7 built the client and service worker environments; output copied to `extension/` with embedded build id.
+- Rebuilding from a clean committed tree produced zero Git diff (deterministic build; `build-info.json` unchanged).
+- In `chrome://extensions` with Developer mode on, the store Playwright Extension 0.7.0 was removed and `DSH Chrome Bridge 0.8.0` loaded via **Load unpacked** from `<install-root>\repo\extension`. The loaded extension reports ID `mmlmfjhmonkocbjadbfplnigmagldckm`, same as upstream so unmodified Playwright MCP can connect. The new icon and title appear on `manage.html`.
+- The original extension's per-machine token was not copied; DSH Chrome Bridge generated its own random `extension/pairing.json` (git-ignored) during install.
+
+## Auto-pairing and login-state reuse
+
+- `tools/mcp-entry.mjs` read the pairing token and passed it to Playwright MCP as `PLAYWRIGHT_MCP_EXTENSION_TOKEN`. No user click on “Allow” and no tab selection were performed for the successful fork connection.
+- `browser_tabs {action:"list"}` returned one owned `about:blank` tab. `manage.html` showed connected client `dsh-mcp-client`, one tab, and the DSH pairing card without printing the token.
+- `browser_navigate` to `https://github.com/` returned title “GitHub”; the generated accessibility snapshot contained `Dashboard` and `Dashboard menu`, proving the existing Chrome profile's login state was used. No account name or private data was extracted during that check.
+
+## Background behaviour
+
+- With the earlier official extension, after user switched to their own tab, `browser_navigate` to `https://example.com/` and `browser_tabs new` for `https://example.org/` completed in a tab belonging to the agent's tab group; the user's active tab ID did not change, the window title stayed on the user's tab, and CUA reported `focused=false` before and after. Both agent tabs were `selected=false`.
+- The fork extension then performed automatic token connections without manual approval.
+- **Chrome 147 limitation:** when a session connects for the first time, Playwright MCP launches Chrome with the connect-page URL. Chrome 147 ignores `--open-in-background`, so the connect tab can appear active briefly; it converts to the session's `about:blank` controlled tab automatically. Upstream documents fully background connect-page opening only for Chrome 158.0.8127.2+ with a token.
+
+## Native DSH adapter
+
+- Final plugin `@local/dsh-chrome-bridge` resolved the running DSH installation's `@deepseek-ai/dsh-mcp-client` via `process.resourcesPath/app.asar/...` and mounted Agent-scoped clients.
+- On plugin enable with 9 live DSH agents, only the 2 currently `running` agents were attached. Each attached agent receives a session-colored tab group whose title is the live `sessionTitle.get(agent.session).title` — e.g. the current session's title `调研dsh浏览器后台自动化插件`.
+- DSH's MCP tool names are stable under `mcp__dsh-chrome__browser_*`; calls from the current agent reached its own client. No manual approval or extension token copy was involved.
+- Chrome's UIA text for newly created groups can transiently report `未命名群组`; a window screenshot confirmed the visible tab-group label and color match the DSH session title/color.
+- Optimization comparison (measured in this session, approximate working set from Task Manager/WorkingSet64):
+  - First eager prototype: 9 agents × (wrapper + Playwright MCP child) plus a previous generic client → 20 Node processes, about 1,425 MB total.
+  - Optimized final: lazy attach + in-process CLI → 2 Node processes for 2 running agents, about 210–218 MB total. No processes are started for the 7 idle live agents. Each attached session is one Node process.
+- Cleanup: disabling the bundle disposed the 2 clients and reduced our Node process count to 0. The stale trial namespace `dsh-native` from an earlier prototype is expected to disappear on the next DSH restart; final namespace is `dsh-chrome`.
+
+## Self-update
+
+- Disk build `0.8.0+9084d8018e01` (new icons) replaced loaded build `0.8.0+cd977ab021a0`; while no client was connected, the extension's alarm fetched `build-info.json`, detected the mismatch, and reloaded itself. Reopened management page displayed the new build.
+- After source UI changes, disk build `0.8.0+12bbaeea7e3b` was loaded by disabling/re-enabling the DSH bundle (disconnect releases clients); reopened management page showed `0.8.0+12bbaeea7e3b` and the updated “DSH Chrome Bridge” heading. The `buildId` covers source, manifest, package and icons.
+- Not yet verified in real time: update reload while a DSH client connection is active and idle — by design reload is deferred until no client is connected; verify behavior after Git sync with active/idle sessions before relying on that mode.
+
+## Git distribution
+
+- Initial commit `48ec98f` pushed to GitHub `AEcru/dsh-chrome-bridge` and Gitee `aecru/dsh-chrome-bridge`.
+- `tools/sync.ps1` auto-committed local README update (`ccfdf5c`), rebuilt, and pushed/backfilled both remotes. A transient GitHub network error occurred during one push but the commit arrived; rerunning sync completed with both remotes at the same commit.
+- This `docs/VERIFICATION.md` change was made in a separate clone from GitHub to exercise “another machine pushes → local sync pulls and forwards to Gitee”.
+- GitHub repository is public. Gitee repository was created via API as private despite requesting public; API PATCH visibility attempts returned HTTP 400. GitHub is the anonymous fallback; make Gitee public in its settings if anonymous Gitee pulls are needed, or configure Gitee credentials on target machines.
+
+## Cleanup and privacy
+
+- No token value from either Git provider or `extension/pairing.json` is stored in this repository or printed by the scripts.
+- Temporary probe files and generated test tabs were removed; user Chrome tabs were restored to the user's active tab after test cleanup. The locally installed sync scheduled task is enabled after final installer run.
