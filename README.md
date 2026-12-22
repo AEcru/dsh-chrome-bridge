@@ -3,7 +3,7 @@
 **DeepSeek Harness 的原生 Chrome 后台自动化桥接。** 它由一份轻量魔改的 Playwright Extension（0.8.0，源自官方 0.7.0）、固定的官方 Playwright MCP（0.0.88）、原生 DSH Host 插件和 Git 双向同步工具组成，让 DSH 直接在你正在使用的 Chrome 登录态里，以后台标签组操作网页。
 
 - GitHub：<https://github.com/AEcru/dsh-chrome-bridge>
-- Gitee 镜像：<https://gitee.com/aecru/dsh-chrome-bridge>
+- Gitee 镜像：<https://gitee.com/aecru/dsh-chrome-bridge>（若账号下该仓库为私有，新机器需配置 Gitee 凭据才能拉取；也可在 Gitee 仓库设置中将其改为公开）
 - 许可：Apache-2.0（保留 Playwright 上游版权与 NOTICE，见 `LICENSE`、`licenses/playwright/`、`THIRD_PARTY_NOTICES.md`）
 
 ![DSH Chrome Bridge 图标：圆滚滚的蓝色大肥鱼抱着浏览器窗口](artwork/icon-master-512.png)
@@ -62,7 +62,7 @@ git clone https://github.com/AEcru/dsh-chrome-bridge.git $repo
 # git clone https://gitee.com/aecru/dsh-chrome-bridge.git $repo
 ```
 
-公开仓库匿名可读；若其他机器需要**推送**本地修改，需在该机器配置自己的 GitHub/Gitee 凭据（Git Credential Manager 或 SSH），不要把令牌写进仓库或 URL。
+GitHub 新仓库为公开，匿名可读；Gitee 仓库的可见性以 Gitee 账号当前设置为准（API 创建时为私有，需在该机器配置 Gitee 凭据或由账号所有者在 Gitee 页面调整为公开）。若其他机器需要**推送**本地修改，需在该机器配置自己的 GitHub/Gitee 凭据（Git Credential Manager 或 SSH），不要把令牌写进仓库或 URL。
 
 ### 2. 运行安装器（准备运行时、配对令牌、原生插件 bundle）
 
