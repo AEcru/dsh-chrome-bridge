@@ -21,6 +21,7 @@ First public DSH-adapted fork of Playwright Extension 0.7.0.
 - Clean disposal on plugin unload and agent disposal; optional experimental idle release (`-IdleDisposeMinutes`, default 0 = off).
 - Global DSH rule management: source `rules/browser-preference.md`; idempotent `tools/apply-dsh-rule.ps1` writes/maintains a marked managed block in `<DSH_HOME>/AGENTS.md` making DSH Chrome Bridge (`mcp__dsh-chrome__browser_*`) the preferred background browser automation path, replacing the legacy browser-priority line while preserving other global rules and backups.
 - `tools/install.ps1` applies the rule during installation; `tools/sync.ps1` re-applies it after every Git sync/pull so rule text changes propagate automatically to each machine; `tools/uninstall.ps1` removes the block and restores the legacy line (with `-KeepRule` opt-out).
+- Rule version `2026-12-22.3` adds explicit `ask_user_question` guidance for missing tools/connections, extension replacement, settings changes, sync conflicts and other user decisions.
 
 ### Distribution and operations
 
@@ -28,6 +29,8 @@ First public DSH-adapted fork of Playwright Extension 0.7.0.
 - `tools/sync.ps1`: bidirectional GitHub/Gitee sync for `main`, auto-commit with rebuild, fast-forward/rebase integration, fast-forward-only pushes, status file/log, lock against overlap.
 - `tools/status.ps1`: read-only diagnostics; never prints the token.
 - `tools/uninstall.ps1`: removes the sync task and optionally generated bundle/runtime; prints manual DSH/Chrome rollback steps.
+- Portability/safety hardening: optional `-ChromeProfileDirectory` (forwarded as `--profile-dir-name`), installer failure manifest `state/install-error.json`, `status.ps1` reports global-rule state and configured Chrome profile, and README documents when the target DSH agent must ask the user via `ask_user_question` before proceeding.
+- Sync safety: `tools/sync.ps1` captures Git stderr without PowerShell 5.1 terminating on ordinary progress output, waits for a 45-second local-edit quiet period on scheduled runs (manual `-CommitNow` overrides), and `npm run sync` commits immediately. Installer and rule PowerShell files containing Chinese text keep a UTF-8 BOM so Windows PowerShell 5.1 parses them correctly.
 - README includes a copy-paste DSH auto-install protocol for new Windows machines.
 
 ### Verified on the development machine

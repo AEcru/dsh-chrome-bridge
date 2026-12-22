@@ -19,7 +19,8 @@
 param(
     [string]$RepoRoot = '',
     [switch]$NoBuild,
-    [switch]$NoPush
+    [switch]$NoPush,
+    [switch]$CommitNow
 )
 
 $ErrorActionPreference = 'Stop'
@@ -85,6 +86,7 @@ $result = [ordered]@{
     remotesReachable = @()
     remotesUnreachable = @()
     globalRule = $null
+    skipped = $null
     error = $null
 }
 $exitCode = 1
@@ -146,6 +148,32 @@ try {
     # 1. Capture local changes and rebuild before committing so generated extension/ is always current.
     $dirty = (Invoke-Git @('status', '--porcelain')).Output
     if ($dirty) {
+        # A scheduled sync can fire while a human or agent is still writing files.
+        # Wait for a 45-second quiet period before auto-committing partial work;
+        # explicit/manual runs can use -CommitNow to bypass this guard.
+        if (-not $CommitNow) {
+            $recentEdit = $false
+            $now = Get-Date
+            foreach ($line in @(& git -C $RepoRoot status --porcelain 2>$null)) {
+                $text = "$line"
+                if ($text.Length -lt 4) { continue }
+                $pathPart = $text.Substring(3).Trim()
+                if ($pathPart -match ' -> ') { $pathPart = ($pathPart -split ' -> ')[-1] }
+                $pathPart = $pathPart.Trim('"')
+                $full = Join-Path $RepoRoot $pathPart
+                if (-not (Test-Path -LiteralPath $full)) { continue }
+                $item = Get-Item -LiteralPath $full
+                if ($item.PSIsContainer) {
+                    $latest = Get-ChildItem -LiteralPath $full -Recurse -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+                    if ($latest) { $item = $latest }
+                }
+                if (($now - $item.LastWriteTime).TotalSeconds -lt 45) {
+                    $recentEdit = $true
+                    break
+                }
+            }
+            if ($recentEdit) { throw 'DSH_SYNC_SKIP::recent-local-edits' }
+        }
         Write-Log 'Local changes detected; rebuilding extension before commit'
         Invoke-BuildIfPossible
         $add = Invoke-Git @('add', '-A')
@@ -269,9 +297,16 @@ try {
     $exitCode = 0
     Write-Log "Sync complete: commit=$($result.commit.Substring(0, [Math]::Min(12, $result.commit.Length))) pushed=$($result.pushed -join ',')"
 } catch {
-    $result.error = $_.Exception.Message
-    Write-Log "ERROR: $($result.error)"
-    $exitCode = 1
+    if ($_.Exception.Message -like 'DSH_SYNC_SKIP::*') {
+        $result.skipped = $_.Exception.Message.Replace('DSH_SYNC_SKIP::', '')
+        $result.ok = $true
+        $exitCode = 0
+        Write-Log 'Sync skipped this run: local edits are still settling (45s quiet period); retry later or run with -CommitNow.'
+    } else {
+        $result.error = $_.Exception.Message
+        Write-Log "ERROR: $($result.error)"
+        $exitCode = 1
+    }
 } finally {
     if ($lockAcquired) { Remove-Item -LiteralPath $lockFile -Force -ErrorAction SilentlyContinue }
     $result.timestamp = (Get-Date).ToString('o')

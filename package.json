@@ -9,7 +9,7 @@
     "build": "node tools/build-extension.mjs",
     "typecheck": "npm --prefix extension-src run typecheck",
     "status": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/status.ps1",
-    "sync": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/sync.ps1"
+    "sync": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/sync.ps1 -CommitNow"
   },
   "engines": {
     "node": ">=20"

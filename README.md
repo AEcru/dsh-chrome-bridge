@@ -152,7 +152,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$repo\tools\apply-dsh-r
 - 维护脚本：`tools/apply-dsh-rule.ps1`。它通过 `<!-- BEGIN DSH Chrome Bridge managed rule -->` / `<!-- END DSH Chrome Bridge managed rule -->` 标记幂等替换受管块；若发现文件里有旧浏览器规则行（旧版“必须优先使用自带的浏览器操作插件/工具”），会替换为指向新受管块的对应条款；若文件中标记不完整则拒绝修改并报错。
 - 自动化时机：
   - `tools/install.ps1`：新机器安装完成前自动应用规则。
-  - `tools/sync.ps1`：每次 Git 同步（包括拉取远端对 `rules/browser-preference.md` 的更新）在整合提交后自动重新应用，使每台机器的全局规则跟随仓库更新。
+  - `tools/sync.ps1`：每次 Git 同步（包括拉取远端对 `rules/browser-preference.md` 的更新）在整合提交后自动重新应用，使每台机器的全局规则跟随仓库更新。计划任务触发时若检测到本地文件在最近 45 秒内仍在被编辑，会跳过本轮自动提交/推送，避免把半成品提交上去；`-CommitNow` 可显式立即提交。
   - `tools/uninstall.ps1`：默认移除受管块并把之前替换的那一行还原为旧的通用规则（加 `-KeepRule` 可保留规则块）。
 - 安全：每次实际修改前将原 `AGENTS.md` 备份到 `<root>\state\rule-backups\AGENTS-<时间>.md`（保留最近 10 份）；只改受管块与已知旧规则行，不触碰其他全局规则。脚本位于 PS 5.1 时需保留 UTF-8 BOM（`.ps1` 含中文替换文本）。
 - 手动命令：
@@ -191,7 +191,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\apply-dsh-rule.ps1
 | `powershell -File tools\install.ps1` | 首次安装/重建环境，生成 `pairing.json`、原生 `dsh-bundle`、计划任务 |
 | `powershell -File tools\install.ps1 -NoSyncTask -SkipBuild` | 只补齐令牌/bundle/状态，不改计划任务与构建 |
 | `powershell -File tools\status.ps1` / `-Json` | 只读诊断：配对、运行时、bundle、Git、同步状态；不打印 token |
-| `powershell -File tools\sync.ps1` | 立即执行一次双向同步 |
+| `powershell -File tools\sync.ps1`（可加 `-CommitNow` / `-NoPush`） | 立即执行一次双向同步；默认对刚编辑的文件等待 45 秒静默期，`-CommitNow` 立即提交 |
 | `powershell -File tools\apply-dsh-rule.ps1`（可加 `-Check`/`-Remove`） | 检查、应用或移除全局 DSH 浏览器优先规则；备份在 `state\rule-backups` |
 | `powershell -File tools\uninstall.ps1` | 回滚：移除计划任务并移除受管全局规则（`-KeepRule` 保留规则）；可加 `-RemoveBundle -RemoveRuntime` |
 | `npm run build`（在 `repo`） | 仅重建 `extension/` 并更新 `build-info.json` |
