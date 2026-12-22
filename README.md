@@ -82,6 +82,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$repo\tools\install.ps1
 6. 默认注册当前用户计划任务 `DSH Chrome Bridge Sync`（每 5 分钟跑一次 `tools\sync.ps1`）；不需要自动更新时加 `-NoSyncTask`。
 7. 幂等更新 DSH 全局规则 `<DSH_HOME>\AGENTS.md`（默认 `%USERPROFILE%\.dsh\AGENTS.md`）：写入/刷新「浏览器操作优先级」受管规则块，并把旧的浏览器自动化规则合并到新优先级。修改前备份到 `<root>\state\rule-backups\`。
 
+安装参数：`-ChromeProfileDirectory "Default"` 默认连 Chrome 的 `Default` 配置；若目标机 Chrome 的主配置目录不是 `Default`（`chrome://version` 的「个人资料路径/Profile Path」最后一级，如 `Profile 1`），请用 `-ChromeProfileDirectory "Profile 1"` 安装，之后 `mcp-entry.mjs` 会自动向 Playwright MCP 传递 `--profile-dir-name`。安装失败时会写入 `<root>\state\install-error.json`，成功重装会清除该文件。
+
 输出 `INSTALL_OK` 后，记住 `extension` 与 `bundle` 路径（在 `install.json` 也可读）。
 
 ### 3. 用 DSH 电脑操作在 Chrome 中加载扩展（每台新机器仅一次）
@@ -195,6 +197,26 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\apply-dsh-rule.ps1
 | `npm run build`（在 `repo`） | 仅重建 `extension/` 并更新 `build-info.json` |
 | `npm run typecheck` | 扩展 TypeScript 检查 |
 | `npm ci --prefix extension-src --ignore-scripts` | 安装构建依赖（仅开发/本地改源码时需要） |
+
+## 异常处理与向用户确认（ask_user_question）
+
+目标机上的 DSH Agent 是安装与维护的执行者。遇到下表任一情况，**先调用 DSH 内置的 `ask_user_question` 向操作者确认**（一次只问一个具体问题；用业务语言说明选项、影响与推荐项），得到明确答复后才继续；不得猜测路径/凭据、不得静默绕过安全检查、不得 force push 或把令牌写入文件/对话。
+
+| 情况 | 如何判断 | 向用户确认什么 / 推荐选项 |
+|---|---|---|
+| 系统或依赖不满足 | 非 Windows；Node < 20、npm 或 Git 缺失；DSH 不是 `0.3.x` | 说明缺少项；推荐由用户安装/升级 Node、Git 或匹配的 DSH，或取消安装；不要自动安装系统软件 |
+| Chrome 已有商店版 Playwright Extension | `chrome://extensions` 中出现 0.7.0 官方 Playwright Extension | 告知两者使用同一扩展 ID，必须替换；推荐“允许移除/禁用商店版并加载 DSH Chrome Bridge”，或“取消”；只处理该扩展，绝不动其他扩展或浏览器资料 |
+| Chrome 配置目录不是 `Default` | `chrome://version` 的 Profile Path 最后一级不是 `Default` | 请用户确认该目录名，再用 `-ChromeProfileDirectory "<目录名>"` 重跑安装；不要猜测 |
+| 需要人工完成登录/验证码/授权，或要改动安全设置 | 网站要求登录/验证码；Chrome 需开启开发者模式或需要系统权限 | 请用户亲自操作或明确授权；不要询问或记录密码、验证码 |
+| `install.ps1` 失败 | 退出码非 0；`state/install-error.json` 有 `message`/`hint` | 先读错误文件并修复可修复项（如切换 GitHub↔Gitee 网络重试一次）；仍失败则汇报错误并询问是否补装依赖、改路径或停止 |
+| Git 拉取失败 | 两个远端都不可达 | 询问用户检查网络/代理后重试，或先用已有本地副本；不要跳到未知镜像或下载非仓库文件 |
+| Git 推送失败/缺少推送凭据 | `state/sync-status.json` 的 `ok=false`、`error` 含认证/权限 | 告知用户可只读使用/无凭据无法发布修改；推荐在该机配置 GitHub/Gitee 凭据，或暂不启用推送；不要把令牌写进仓库或 URL |
+| 同步冲突或非快进拒绝 | `sync.ps1` 报冲突/`Refusing non-fast-forward`；`sync-status.json` 记录错误 | 停止自动推送并请用户/负责人决定手动合并方案；绝不使用 `force`/重写历史 |
+| `AGENTS.md` 受管标记不完整 | `apply-dsh-rule.ps1` 报 “only one ... marker” 或标记顺序错误 | 不修改文件；向用户确认是否先备份再手工合并；推荐由用户审阅差异后修复标记 |
+| DSH 原生插件加载失败或 `mcp__dsh-chrome__*` 未出现 | `state/native-plugin.log` 有 `attach failed`；DSH 插件返回未生效；DSH 升级到不兼容版本 | 提示用户重启/重载 DSH 或确认 DSH 版本；仍失败则询问是否回滚到官方 Playwright Extension 或停用；不要静默长期改用 `cua_run_code` 操作浏览器 |
+| 需要写操作或其他不可逆动作 | 提交表单、发消息、支付、删除、发布等 | 按全局规则先得到用户明确授权并确认目标；浏览器工具可用性不改变写操作审批要求 |
+
+只读诊断顺序：`tools/status.ps1`（含 `dshRule.status`：`current/outdated/missing/invalid-markers/no-global-agents`、`lastSync`）→ `state/install-error.json` → `state/native-plugin.log` → `state/mcp-entry.log`（不含令牌）→ `state/sync-status.json` / `state/sync.log`。任何日志与报错都不得回显 `extension/pairing.json` 内容。
 
 ## 回滚
 
