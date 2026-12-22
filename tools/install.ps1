@@ -27,7 +27,8 @@ param(
     [switch]$NoSyncTask,
     [switch]$Quiet,
     [ValidateRange(0, 1440)]
-    [int]$IdleDisposeMinutes = 0
+    [int]$IdleDisposeMinutes = 0,
+    [string]$ChromeProfileDirectory = 'Default'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -77,6 +78,10 @@ try {
     $pairFile = Join-Path $extDir 'pairing.json'
     $stateFile = Join-Path $stateDir 'install.json'
     $manifest = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $srcDir 'manifest.json') | ConvertFrom-Json
+    $ChromeProfileDirectory = $ChromeProfileDirectory.Trim()
+    if (-not $ChromeProfileDirectory -or $ChromeProfileDirectory -in @('.', '..') -or $ChromeProfileDirectory -match '[\\/\r\n]') {
+        throw 'Invalid -ChromeProfileDirectory. Use the last path component shown at chrome://version (for example Default or Profile 1), without slashes.'
+    }
 
     Say "DSH Chrome Bridge installer (extension $($manifest.version))"
     Say "repo=$RepoRoot"
@@ -235,8 +240,10 @@ try {
         statusScript = (Join-Path $RepoRoot 'tools\status.ps1')
         ruleScript = $ruleScript
         idleDisposeMs = ([int]$IdleDisposeMinutes * 60000)
+        chromeProfileDirectory = $ChromeProfileDirectory
     }
     Write-Utf8NoBom $stateFile (($install | ConvertTo-Json -Depth 6) + "`n")
+    Remove-Item -LiteralPath (Join-Path $stateDir 'install-error.json') -ErrorAction SilentlyContinue
 
     Say ''
     Say 'NEXT STEPS (Chrome UI + DSH tool are intentionally not automated by this script):'
@@ -250,6 +257,19 @@ try {
     Say 'INSTALL_OK'
     exit 0
 } catch {
-    Write-Host ("[install] ERROR: " + $_.Exception.Message) -ForegroundColor Red
+    $message = $_.Exception.Message
+    Write-Host ("[install] ERROR: " + $message) -ForegroundColor Red
+    try {
+        if (-not $stateDir) {
+            $resolvedRepo = (Resolve-Path -LiteralPath $RepoRoot).Path
+            $stateDir = Join-Path (Split-Path -Parent $resolvedRepo) 'state'
+        }
+        $err = [ordered]@{
+            timestamp = (Get-Date).ToString('o')
+            message = $message
+            hint = 'Fix the condition above, or ask the user with ask_user_question before retrying. Details: README section "异常处理与向用户确认".'
+        }
+        Write-Utf8NoBom (Join-Path $stateDir 'install-error.json') (($err | ConvertTo-Json -Depth 4) + "`n")
+    } catch { }
     exit 1
 }

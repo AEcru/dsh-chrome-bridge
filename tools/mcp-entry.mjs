@@ -42,6 +42,14 @@ if (!pairing || typeof pairing.token !== 'string' || !/^[A-Za-z0-9_-]{32,}$/.tes
   fail('pairing.json does not contain a valid token. Run tools/install.ps1 again.');
 
 const cliArgs = ['--extension', '--background'];
+try {
+  const install = JSON.parse(readFileSync(path.join(rootDir, 'state', 'install.json'), 'utf8'));
+  const profileDirectory = install.chromeProfileDirectory;
+  if (typeof profileDirectory === 'string' && profileDirectory && profileDirectory !== 'Default'
+      && /^[^\\/\r\n]+$/.test(profileDirectory) && profileDirectory !== '.' && profileDirectory !== '..') {
+    cliArgs.push('--profile-dir-name', profileDirectory);
+  }
+} catch { }
 const sessionName = process.env.DSH_CHROME_SESSION_NAME;
 if (sessionName && sessionName.trim()) {
   cliArgs.push('--session-name', sessionName.trim());

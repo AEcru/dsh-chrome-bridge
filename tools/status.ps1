@@ -27,6 +27,33 @@ $install = Read-JsonFile $installFile
 $buildInfo = Read-JsonFile (Join-Path $RepoRoot 'extension\build-info.json')
 $syncStatus = Read-JsonFile $syncStatusFile
 
+# --- Global DSH rule status -----------------------------------------------
+$dshHome = $null
+if ($env:DSH_HOME) { $dshHome = $env:DSH_HOME }
+elseif ($env:DSH_PROFILE_DIR) { $dshHome = Split-Path -Parent (Split-Path -Parent $env:DSH_PROFILE_DIR) }
+else { $dshHome = Join-Path $env:USERPROFILE '.dsh' }
+$agentsRuleFile = Join-Path $dshHome 'AGENTS.md'
+$ruleTemplateFile = Join-Path $RepoRoot 'rules\browser-preference.md'
+$ruleStatus = 'unknown'
+$ruleBegin = '<!-- BEGIN DSH Chrome Bridge managed rule -->'
+$ruleEnd = '<!-- END DSH Chrome Bridge managed rule -->'
+if ((Test-Path -LiteralPath $ruleTemplateFile) -and (Test-Path -LiteralPath $agentsRuleFile)) {
+    $templateText = ([IO.File]::ReadAllText($ruleTemplateFile, [Text.Encoding]::UTF8)).TrimStart([char]0xFEFF).Replace("`r`n", "`n").Replace("`r", "`n").Trim()
+    $agentsText = ([IO.File]::ReadAllText($agentsRuleFile, [Text.Encoding]::UTF8)).TrimStart([char]0xFEFF).Replace("`r`n", "`n").Replace("`r", "`n")
+    $bi = $agentsText.IndexOf($ruleBegin, [StringComparison]::Ordinal)
+    $ei = $agentsText.IndexOf($ruleEnd, [StringComparison]::Ordinal)
+    if ($bi -ge 0 -and $ei -gt $bi) {
+        $existingBlock = $agentsText.Substring($bi, $ei + $ruleEnd.Length - $bi).Trim()
+        $ruleStatus = if ($existingBlock -ceq $templateText) { 'current' } else { 'outdated' }
+    } elseif ($bi -ge 0 -or $ei -ge 0) {
+        $ruleStatus = 'invalid-markers'
+    } else {
+        $ruleStatus = 'missing'
+    }
+} elseif (-not (Test-Path -LiteralPath $agentsRuleFile)) {
+    $ruleStatus = 'no-global-agents'
+}
+
 $pairState = 'missing'
 $pairFile = Join-Path $RepoRoot 'extension\pairing.json'
 if (Test-Path -LiteralPath $pairFile) {
@@ -71,6 +98,8 @@ $status = [ordered]@{
     runtimePresent = (Test-Path -LiteralPath (Join-Path $root 'runtime\node_modules\@playwright\mcp\cli.js'))
     bundlePresent = (Test-Path -LiteralPath (Join-Path $root 'dsh-bundle\cordis.patch.yml'))
     extensionBuilt = (Test-Path -LiteralPath (Join-Path $RepoRoot 'extension\lib\background.js'))
+    chromeProfileDirectory = if ($install -and $install.chromeProfileDirectory) { [string]$install.chromeProfileDirectory } else { 'Default' }
+    dshRule = [ordered]@{ path = $agentsRuleFile; status = $ruleStatus }
     syncTaskName = $taskName
     syncTaskRegistered = $taskRegistered
     git = $gitInfo
@@ -90,6 +119,8 @@ Write-Host ("  pairing       : {0} (token not displayed)" -f $status.pairing)
 Write-Host ("  extension     : {0} [built={1}]" -f $status.extensionPath, $status.extensionBuilt)
 Write-Host ("  runtime       : {0} [present={1}]" -f $status.runtimeCli, $status.runtimePresent)
 Write-Host ("  dsh bundle    : {0} [present={1}]" -f $status.bundlePath, $status.bundlePresent)
+Write-Host ("  chrome profile: {0}" -f $status.chromeProfileDirectory)
+Write-Host ("  global dsh rule: {0} ({1})" -f $ruleStatus, $agentsRuleFile)
 Write-Host ("  git           : branch={0} commit={1} dirty={2}" -f $gitInfo.branch, $gitInfo.commit, $gitInfo.dirty)
 Write-Host ("  remotes       : {0}" -f ($gitInfo.remotes -join ', '))
 Write-Host ("  sync task     : {0} [registered={1}]" -f $taskName, $taskRegistered)
