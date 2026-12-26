@@ -61,7 +61,7 @@ export class TabPicker {
       const { groups } = await this.candidates();
       const group = groups.find(group => group.id === selection.groupId);
       if (!group)
-        throw new Error('This tab group is already connected to another client');
+        throw new Error('该标签组已连接到其他客户端');
       await this._groups.adopt(group.id, session);
       return group.tabs;
     }
@@ -81,7 +81,7 @@ async function navigateToBlankPage(tabId: number): Promise<chrome.tabs.Tab> {
     });
     listeners.add(chrome.tabs.onRemoved, removedTabId => {
       if (removedTabId === tabId)
-        reject(new Error('User closed the connect page'));
+        reject(new Error('用户关闭了连接页面'));
     });
   });
   // When the update fails, nothing waits for the navigation.

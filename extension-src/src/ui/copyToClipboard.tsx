@@ -49,5 +49,5 @@ export const CopyToClipboard: React.FunctionComponent<CopyToClipboardProps> = ({
     });
   }, [value]);
   const iconElement = icon === 'check' ? icons.check() : icon === 'cross' ? icons.cross() : icons.copy();
-  return <button className='icon-button' title='Copy to clipboard' aria-label='Copy to clipboard' onClick={handleCopy}>{iconElement}</button>;
+  return <button className='icon-button' title='复制到剪贴板' aria-label='复制到剪贴板' onClick={handleCopy}>{iconElement}</button>;
 };

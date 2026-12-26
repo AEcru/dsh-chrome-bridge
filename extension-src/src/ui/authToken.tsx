@@ -38,7 +38,7 @@ async function getPairingToken(): Promise<string | undefined> {
     const data = await response.json() as { token?: unknown };
     if (typeof data.token === 'string' && PAIRING_TOKEN_PATTERN.test(data.token))
       return data.token;
-    console.warn('DSH Chrome Bridge: pairing.json is present but does not contain a valid token');
+      console.warn('DSH Chrome 桥接器：pairing.json 存在，但不包含有效令牌');
   } catch {
     // An unpacked build without pairing.json falls back to the upstream behavior.
   }
@@ -78,37 +78,37 @@ export const AuthTokenSection: React.FC<{}> = ({}) => {
     return (
       <div className='card'>
         <div className='card-header'>
-          <h2 className='card-title'>DSH pairing</h2>
+          <h2 className='card-title'>DSH 配对</h2>
         </div>
         <div className='card-body'>
-          <div className='muted'>This Chrome profile is paired with DSH Chrome Bridge through a per-machine random token in <code>pairing.json</code>.</div>
-          <div className='muted'>The local DSH bridge reads the same file, so it connects automatically with no connection dialog or tab selection. The token is never stored in Git.</div>
+          <div className='muted'>此 Chrome 配置文件已通过 <code>pairing.json</code> 中的每机随机令牌与 DSH Chrome 桥接器配对。</div>
+          <div className='muted'>本地 DSH 桥接器读取同一个文件，因此会自动连接，无需连接确认对话框，也无需选择标签页。令牌绝不会保存到 Git。</div>
         </div>
         <div className='card-footer'>
-          <div className='muted'>To re-pair this machine, run <code>tools/install.ps1</code> again or delete <code>pairing.json</code> and reload the extension. Do not share the token.</div>
+          <div className='muted'>如需重新配对此机器，请再次运行 <code>tools/install.ps1</code>，或删除 <code>pairing.json</code> 后重新加载扩展程序。请勿共享令牌。</div>
         </div>
       </div>
     );
   }
 
   if (!auth)
-    return <div className='card'><div className='card-body'><div className='muted'>Loading pairing status…</div></div></div>;
+    return <div className='card'><div className='card-body'><div className='muted'>正在加载配对状态…</div></div></div>;
 
   return (
     <div className='card'>
       <div className='card-header'>
-        <h2 className='card-title'>Token</h2>
+        <h2 className='card-title'>令牌</h2>
       </div>
       <div className='card-body'>
-        <div className='muted'>A client that has this token connects without the connection dialog. Set this environment variable for the client:</div>
+        <div className='muted'>拥有此令牌的客户端无需连接确认对话框即可连接。请为客户端设置以下环境变量：</div>
         <div className='auth-token-container'>
           <code className='auth-token-code'>{authTokenCode(auth.token)}</code>
           <CopyToClipboard value={authTokenCode(auth.token)} />
         </div>
       </div>
       <div className='card-footer'>
-        <div className='muted'>A new token makes this one invalid. Connected clients stay connected until you disconnect them.</div>
-        <Button variant='default' onClick={onRegenerateToken}>Rotate token</Button>
+        <div className='muted'>新令牌会使当前令牌失效。已连接的客户端会保持连接，直到你将其断开。</div>
+        <Button variant='default' onClick={onRegenerateToken}>轮换令牌</Button>
       </div>
     </div>
   );

@@ -1,6 +1,6 @@
-# DSH Chrome Bridge 原生适配插件
+# DSH Chrome 桥接器原生适配插件
 
-本目录是 DSH Chrome Bridge 的原生 DSH Host 插件（`@local/dsh-chrome-bridge`），随仓库的 `tools/install.ps1` 复制到安装根的 `dsh-bundle/` 后由 DSH 插件管理器安装。
+本目录是 DSH Chrome 桥接器的原生 DSH Host 插件（`@local/dsh-chrome-bridge`），随仓库的 `tools/install.ps1` 复制到安装根的 `dsh-bundle/` 后由 DSH 插件管理器安装。
 
 ## 工作方式
 
@@ -16,7 +16,7 @@
 ## 依赖
 
 - Windows 上的 DSH Desktop（通过 `DSH_INSTALL_DIR` 或可执行文件旁的 `resources/app.asar` 定位其内置 `dsh-mcp-client`；兼容性与实际验证环境以仓库当前说明和验证记录为准，不在操作文档里写死版本要求）。
-- DSH Chrome Bridge 解压扩展已在 Chrome 加载并启用（使用与原 Playwright Extension 相同的扩展 ID）。
+- DSH Chrome 桥接器未打包扩展已在 Chrome 加载并启用（使用与原 Playwright Extension 相同的扩展 ID）。
 - 安装根 `state/install.json`、`runtime/node_modules/@playwright/mcp` 与 `repo/extension/pairing.json` 已由 `tools/install.ps1` 准备。
 
 ## 日志与诊断

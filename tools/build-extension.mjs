@@ -22,7 +22,7 @@ const outDir = path.join(repo, 'extension');
 const manifest = JSON.parse(readFileSync(path.join(srcDir, 'manifest.json'), 'utf8'));
 const pkg = JSON.parse(readFileSync(path.join(srcDir, 'package.json'), 'utf8'));
 if (manifest.version !== pkg.version) {
-  console.error(`[build] version mismatch: manifest=${manifest.version} package=${pkg.version}`);
+  console.error(`[build] 版本不一致：manifest=${manifest.version} package=${pkg.version}`);
   process.exit(1);
 }
 
@@ -59,7 +59,7 @@ const buildId = `${manifest.version}+${digest}`;
 const buildInfo = {
   schemaVersion: 1,
   name: 'dsh-chrome-bridge',
-  displayName: 'DSH Chrome Bridge',
+  displayName: 'DSH Chrome 桥接器',
   version: manifest.version,
   buildId,
   upstream: 'playwright-extension@0.7.0',
@@ -68,18 +68,18 @@ const buildInfo = {
 
 const viteDir = path.join(srcDir, 'node_modules', 'vite');
 if (!existsSync(viteDir)) {
-  console.error('[build] vite is not installed. Run: npm ci --prefix extension-src --ignore-scripts');
+  console.error('[build] 尚未安装 vite。请运行：npm ci --prefix extension-src --ignore-scripts');
   process.exit(1);
 }
 const vitePkg = JSON.parse(readFileSync(path.join(viteDir, 'package.json'), 'utf8'));
 const viteBinRel = typeof vitePkg.bin === 'string' ? vitePkg.bin : vitePkg.bin.vite;
 const viteBin = path.resolve(viteDir, viteBinRel);
 if (!existsSync(viteBin)) {
-  console.error(`[build] vite binary not found at ${viteBin}`);
+  console.error(`[build] 未找到 vite 可执行文件：${viteBin}`);
   process.exit(1);
 }
 
-console.log(`[build] DSH Chrome Bridge ${buildId}`);
+console.log(`[build] DSH Chrome 桥接器 ${buildId}`);
 rmSync(distDir, { recursive: true, force: true });
 const result = spawnSync(process.execPath, [viteBin, 'build', '--config', 'vite.config.mts'], {
   cwd: srcDir,
@@ -91,13 +91,13 @@ if (result.error) {
   process.exit(1);
 }
 if (result.status !== 0) {
-  console.error(`[build] vite exited with ${result.status}`);
+  console.error(`[build] vite 退出码：${result.status}`);
   process.exit(result.status ?? 1);
 }
 
-for (const rel of ['manifest.json', 'lib/background.js', 'lib/ui/connect.js', 'lib/ui/manage.js', 'connect.html', 'manage.html']) {
+for (const rel of ['manifest.json', 'lib/background.js', 'lib/ui/connect.js', 'lib/ui/manage.js', 'lib/ui/popup.js', 'connect.html', 'manage.html', 'popup.html']) {
   if (!existsSync(path.join(distDir, rel))) {
-    console.error(`[build] expected output missing: ${rel}`);
+    console.error(`[build] 缺少预期输出：${rel}`);
     process.exit(1);
   }
 }
@@ -114,4 +114,4 @@ if (existsSync(outDir)) {
 mkdirSync(outDir, { recursive: true });
 cpSync(distDir, outDir, { recursive: true });
 writeFileSync(path.join(outDir, 'build-info.json'), infoJson);
-console.log(`[build] published ${path.relative(repo, outDir)} (${buildInfo.buildId})`);
+console.log(`[build] 已发布 ${path.relative(repo, outDir)}（${buildInfo.buildId}）`);

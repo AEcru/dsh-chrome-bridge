@@ -28,18 +28,18 @@ function fail(message) {
 }
 
 if (!existsSync(runtimeCli))
-  fail(`Playwright MCP runtime not found at ${runtimeCli}. Run tools/install.ps1 first.`);
+  fail(`未找到 Playwright MCP 运行时：${runtimeCli}。请先运行 tools/install.ps1。`);
 if (!existsSync(pairingFile))
-  fail(`Pairing file not found at ${pairingFile}. Run tools/install.ps1 first.`);
+  fail(`未找到配对文件：${pairingFile}。请先运行 tools/install.ps1。`);
 
 let pairing;
 try {
   pairing = JSON.parse(readFileSync(pairingFile, 'utf8'));
 } catch (error) {
-  fail(`Cannot read pairing file: ${error.message}`);
+  fail(`无法读取配对文件：${error.message}`);
 }
 if (!pairing || typeof pairing.token !== 'string' || !/^[A-Za-z0-9_-]{32,}$/.test(pairing.token))
-  fail('pairing.json does not contain a valid token. Run tools/install.ps1 again.');
+  fail('pairing.json 中不包含有效令牌。请重新运行 tools/install.ps1。');
 
 const cliArgs = ['--extension', '--background'];
 try {

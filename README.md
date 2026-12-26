@@ -121,7 +121,7 @@ DSH Agent 调用自己的插件管理工具：
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$repo\tools\status.ps1"
 ```
 
-应显示 `ready on disk : True`、`pairing : valid`、`global dsh rule : current`、`sync task : ... [registered=True]`、`sync schedule : ... [state=current]`；`version/build` 以当时实际输出为准，不要复制进固定提示词。
+应显示 `磁盘就绪 : 是`、`配对状态 : 有效`、`全局 DSH 规则 : 最新`、`同步任务 : ... [已注册=是]`、`同步计划 : ... [状态=符合预期]`；`版本/构建` 以当时实际输出为准，不要复制进固定提示词。脚本的 `-Json` 输出仍保留供程序读取的英文键名与枚举值。
 
 同时确认全局规则已生效：
 
@@ -129,7 +129,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$repo\tools\status.ps1"
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$repo\tools\apply-dsh-rule.ps1" -Check
 ```
 
-输出 `unchanged` 表示 `<DSH_HOME>\AGENTS.md` 已包含当前受管规则；若刚安装且 DSH 正在运行，规则通常在下一条用户消息或新会话中生效。
+输出 `[dsh-rule] 未变化：...` 表示 `<DSH_HOME>\AGENTS.md` 已包含当前受管规则；若刚安装且 DSH 正在运行，规则通常在下一条用户消息或新会话中生效。
 
 随后在新的 DSH 会话或现有会话的下一轮中，直接让 DSH 使用 `mcp__dsh-chrome__browser_tabs`、`browser_navigate`、`browser_snapshot` 等工具。首次浏览器调用：
 
@@ -173,6 +173,16 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\apply-dsh-rule.ps1
 - 扩展只控制属于当前会话标签组的标签页；自动连接默认使用新空白后台标签组，不读取/接管已有的邮箱、后台等标签页。用户主动把标签页拖入该组，才由对应会话控制。
 - 网站登录态、Cookie 和登录页面直接来自 Chrome 默认 profile；不复制、不导出密码。
 
+## 工具栏快捷弹窗
+
+点击 Chrome 工具栏上的 DSH Chrome 桥接器图标会打开中文快捷弹窗：
+
+- **当前网页**：显示当前标签页标题及是否受 DSH 控制；受控时显示所属 DSH 标签组对应的会话。
+- **不控制此网页**：仅对当前受控标签页生效。立即解除该标签页与客户端的绑定、断开调试器并移出 DSH 标签组；不影响其他标签页与会话，之后会话断开时也不会自动关闭此标签页。若所属 DSH 标签组仍然存在，可将该标签页重新拖入以恢复控制。
+- **强制刷新网页**：对当前普通网页或本地文件执行忽略缓存的重新加载（`bypassCache`）；`chrome://` 等浏览器内部页面不可用。
+- **快捷设置**：可开启或关闭「同步更新后自动重载扩展」（默认开启）。关闭后，检测到新构建时只显示「更新」徽标并保留暂存状态；重新开启且当前没有客户端连接时应用更新。
+- **打开管理页面**：进入管理页查看客户端连接、配对状态与令牌设置。
+
 ## 自动更新与双向同步（GitHub + Gitee）
 
 - Git 仓库 `main` 分支同时是源码与可加载构建的发布载体：`extension-src/` 为 fork 源码，`extension/` 为已构建解压扩展，`dsh-plugin/` 为原生插件，`tools/` 为安装/同步/诊断。
@@ -184,9 +194,9 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\apply-dsh-rule.ps1
   4. 将本地领先的提交 fast-forward push 到可达远端；**绝不 force push**。
   5. 结果写入 `state/sync-status.json` 与 `state/sync.log`；冲突/非快进/网络错误会保留现场并报告非零退出码，不覆盖本地改动。
 - 仅改 `extension-src` 或图标而不手动构建也可以：同步脚本会在提交前重建并纳入提交。目标机拉取后得到已构建的 `extension/`。
-- **扩展自更新**：`extension/background.ts` 每分钟（`chrome.alarms`）比对运行中 `buildId` 与磁盘 `build-info.json`；不同则暂存更新并显示 `UPD` 徽标；当**没有已连接客户端**时 `chrome.runtime.reload()`。若浏览器正被 DSH 会话连接，更新会等待断开（禁用/重载插件、关闭 DSH 或 Chrome 重启）后应用；重载连接页会自动刷新到新 build。`state/sync-status.json` 记录 Git 状态。
+- **扩展自更新**：`extension/background.ts` 每分钟（`chrome.alarms`）比对运行中 `buildId` 与磁盘 `build-info.json`；不同则暂存更新并显示 `更新` 徽标；当**没有已连接客户端且快捷设置中开启了自动重载**时 `chrome.runtime.reload()`。若浏览器正被 DSH 会话连接，更新会等待断开（禁用/重载插件、关闭 DSH 或 Chrome 重启）后应用；重载连接页会自动刷新到新 build。`state/sync-status.json` 记录 Git 状态。
 - 新机器/本机都可以修改并推送；拉取只读不需要凭据（公开仓库），推送需本机有 GitHub/Gitee push 凭据。两台机器同时改同一行可能触发冲突，此时同步停止并保留冲突提示，由 DSH 人工/代理解决后再提交。
-- 计划任务定义集中在 `tools/sync-task.ps1`（每日 `08:00`、`20:00`）；`tools/status.ps1` 显示实际触发器与状态（`current` / `drifted` / `disabled` / `missing`）。把该定义的改动推送到仓库后，其他已安装设备在下一次同步运行时会自动校准本机触发器。
+- 计划任务定义集中在 `tools/sync-task.ps1`（每日 `08:00`、`20:00`）；`tools/status.ps1` 显示实际触发器与状态（`符合预期` / `已偏离` / `已禁用` / `未注册`）。把该定义的改动推送到仓库后，其他已安装设备在下一次同步运行时会自动校准本机触发器。
 - 想先检查而不推送：`powershell -File tools\sync.ps1 -NoPush`。
 
 ## 工具与命令

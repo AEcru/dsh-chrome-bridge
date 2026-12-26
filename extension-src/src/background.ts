@@ -23,12 +23,34 @@ import { ConnectionBroker } from './connectionBroker';
 import { TabGroupManager } from './tabGroupManager';
 import { TabPicker } from './tabPicker';
 import { TabRegistry } from './tabRegistry';
+import { getBridgeSettings, setAutoReloadOnUpdate } from './settings';
 
-import type { PageMessage } from './types';
+import type { PageMessage, PopupState } from './types';
 
 const UPDATE_ALARM = 'dsh-chrome-bridge-update-check';
 const RELOAD_MARKER_KEY = 'dsh-chrome-bridge-reload-marker';
 const RELOAD_RETRY_MS = 10 * 60 * 1000;
+
+function validTabId(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : undefined;
+}
+
+function requireTabId(value: unknown): number {
+  const tabId = validTabId(value);
+  if (tabId === undefined)
+    throw new Error('无效的标签页标识。');
+  return tabId;
+}
+
+function isReloadableUrl(url: string | undefined): boolean {
+  if (!url)
+    return false;
+  try {
+    return ['http:', 'https:', 'file:'].includes(new URL(url).protocol);
+  } catch {
+    return false;
+  }
+}
 
 class Extension {
   private _broker: ConnectionBroker;
@@ -46,9 +68,8 @@ class Extension {
     this._ready = Promise.all([registry.ready, groups.ready]);
     this._picker = new TabPicker(registry, groups);
     this._broker = new ConnectionBroker(registry, groups, this._picker, listeners);
-    this._broker.onActivityChanged = () => { this._maybeScheduleReload(); };
+    this._broker.onActivityChanged = () => { void this._maybeScheduleReload(); };
     chrome.runtime.onMessage.addListener(this._onMessage.bind(this));
-    chrome.action.onClicked.addListener(() => void this._showManagePage());
     chrome.runtime.onInstalled.addListener(() => {
       this._scheduleUpdateCheck();
       void this._checkForUpdate();
@@ -87,9 +108,55 @@ class Extension {
     await chrome.action.setBadgeText({ text }).catch(() => {});
     if (text) {
       await chrome.action.setBadgeBackgroundColor({ color: '#2563eb' }).catch(() => {});
-      await chrome.action.setTitle({ title: 'DSH Chrome Bridge - update staged; reloads automatically when no client is connected' }).catch(() => {});
+      const settings = await getBridgeSettings();
+      const suffix = text === '!'
+        ? '自动重载被安全保护暂时拦截，请打开扩展管理页重新加载'
+        : settings.autoReloadOnUpdate
+          ? '没有客户端连接时将自动重新加载'
+          : '自动重载已关闭，可在弹窗中开启';
+      await chrome.action.setTitle({ title: `DSH Chrome 桥接器 - 更新已暂存；${suffix}` }).catch(() => {});
     } else {
-      await chrome.action.setTitle({ title: 'DSH Chrome Bridge' }).catch(() => {});
+      await chrome.action.setTitle({ title: 'DSH Chrome 桥接器' }).catch(() => {});
+    }
+  }
+
+  private async _popupState(tabId: number | undefined): Promise<PopupState> {
+    const ownership = this._broker.popupOwnership(tabId);
+    if (tabId === undefined)
+      return { ...ownership, controlled: false, tabFound: false, tabTitle: '', reloadable: false };
+    const tab = await chrome.tabs.get(tabId).catch(() => undefined);
+    if (!tab) {
+      return {
+        controlled: false,
+        connectedClients: ownership.connectedClients,
+        tabFound: false,
+        tabTitle: '',
+        reloadable: false,
+      };
+    }
+    const group = ownership.controlled && tab.groupId !== undefined && tab.groupId !== -1
+      ? await chrome.tabGroups.get(tab.groupId).catch(() => undefined)
+      : undefined;
+    return {
+      ...ownership,
+      tabFound: true,
+      tabTitle: tab.title ?? '',
+      reloadable: isReloadableUrl(tab.url),
+      groupTitle: group?.title || undefined,
+    };
+  }
+
+  private async _hardReloadTab(tabId: number): Promise<void> {
+    const tab = await chrome.tabs.get(tabId).catch(() => undefined);
+    if (!tab)
+      throw new Error('找不到当前标签页，无法强制刷新。');
+    if (!isReloadableUrl(tab.url))
+      throw new Error('当前页面类型不支持强制刷新；该操作仅适用于普通网页和本地文件。');
+    try {
+      await chrome.tabs.reload(tabId, { bypassCache: true });
+    } catch (error) {
+      console.warn('DSH Chrome 桥接器：强制刷新失败', error);
+      throw new Error('强制刷新失败，请稍后重试。');
     }
   }
 
@@ -117,21 +184,27 @@ class Extension {
       }
       this._updateStaged = true;
       this._pendingBuildId = buildId;
-      if (this._broker.hasActiveActivity()) {
-        await this._setBadge('UPD');
+      const settings = await getBridgeSettings();
+      if (this._broker.hasActiveActivity() || !settings.autoReloadOnUpdate) {
+        await this._setBadge('更新');
         return;
       }
       await this._applyStagedUpdate();
     } catch (error) {
-      console.warn('DSH Chrome Bridge: update check failed', error);
+      console.warn('DSH Chrome 桥接器：更新检查失败', error);
     } finally {
       this._checkingUpdate = false;
     }
   }
 
-  private _maybeScheduleReload(): void {
+  private async _maybeScheduleReload(): Promise<void> {
     if (!this._updateStaged || this._reloadScheduled || this._broker.hasActiveActivity())
       return;
+    if (!(await getBridgeSettings()).autoReloadOnUpdate) {
+      if (this._updateStaged)
+        await this._setBadge('更新');
+      return;
+    }
     this._reloadScheduled = true;
     setTimeout(() => {
       this._reloadScheduled = false;
@@ -143,6 +216,10 @@ class Extension {
     const buildId = this._pendingBuildId;
     if (!buildId || !this._updateStaged || this._broker.hasActiveActivity())
       return;
+    if (!(await getBridgeSettings()).autoReloadOnUpdate) {
+      await this._setBadge('更新');
+      return;
+    }
     const stored = await chrome.storage.local.get(RELOAD_MARKER_KEY).catch(() => ({} as Record<string, unknown>));
     const marker = stored[RELOAD_MARKER_KEY] as { buildId?: string; at?: number } | undefined;
     // Guard against a reload loop if Chrome kept serving the old worker.
@@ -176,6 +253,35 @@ class Extension {
         return { sessions: this._broker.status() };
       case 'disconnect':
         return this._broker.disconnect(message.sessionId);
+      case 'getPopupState': {
+        const settings = await getBridgeSettings();
+        return {
+          popup: await this._popupState(validTabId(message.tabId)),
+          autoReloadOnUpdate: settings.autoReloadOnUpdate,
+          version: __DSH_BRIDGE_VERSION__,
+          buildId: __DSH_BRIDGE_BUILD_ID__,
+        };
+      }
+      case 'setAutoReload': {
+        if (typeof message.enabled !== 'boolean')
+          throw new Error('自动重载设置无效。');
+        const settings = await setAutoReloadOnUpdate(message.enabled);
+        if (this._updateStaged) {
+          if (settings.autoReloadOnUpdate && !this._broker.hasActiveActivity())
+            setTimeout(() => { void this._applyStagedUpdate(); }, 50);
+          else
+            await this._setBadge('更新');
+        }
+        return { autoReloadOnUpdate: settings.autoReloadOnUpdate };
+      }
+      case 'excludeTab':
+        return { excluded: await this._broker.excludeTab(requireTabId(message.tabId)) };
+      case 'hardReloadTab':
+        await this._hardReloadTab(requireTabId(message.tabId));
+        return { reloaded: true };
+      case 'openManage':
+        await this._showManagePage();
+        return;
       case 'keepalive':
         // The message itself resets the idle timer of the service worker.
         return;

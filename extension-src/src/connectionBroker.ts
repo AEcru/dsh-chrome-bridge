@@ -49,7 +49,7 @@ export class ConnectionBroker {
       this._relayUrls.delete(tabId);
       this._didChangeActivity();
       if (relayUrl)
-        void this._reject(relayUrl, 'User closed the connect page');
+        void this._reject(relayUrl, '用户关闭了连接页面');
     });
   }
 
@@ -70,7 +70,7 @@ export class ConnectionBroker {
   async connect(connectTabId: number, options: SessionOptions, selection: Selection): Promise<void> {
     const relayUrl = this._relayUrls.get(connectTabId);
     if (!relayUrl)
-      throw new Error('Pending client connection closed');
+      throw new Error('待处理的客户端连接已关闭');
     this._relayUrls.delete(connectTabId);
     this._registry.unreserve(connectTabId);
 
@@ -99,7 +99,7 @@ export class ConnectionBroker {
       // The client can disconnect before it gets its tabs. The close handler then found no tabs to release.
       if (channel.closed) {
         await this._registry.releaseAll(session);
-        throw new Error('Client disconnected');
+        throw new Error('客户端已断开连接');
       }
       session.didInitialize();
       // A connection that fails leaves the tabs that the user picked.
@@ -117,7 +117,26 @@ export class ConnectionBroker {
       return;
     // The user ends the session, so the tabs stay.
     session.closesTabs = false;
-    session.close('User disconnected');
+    session.close('用户已断开连接');
+  }
+
+  popupOwnership(tabId: number | undefined): { controlled: boolean, connectedClients: number, clientName?: string } {
+    const session = tabId === undefined ? undefined : this._registry.ownerOf(tabId);
+    return {
+      controlled: Boolean(session),
+      connectedClients: this._sessions.size,
+      clientName: session?.options.clientName,
+    };
+  }
+
+  async excludeTab(tabId: number): Promise<boolean> {
+    if (!this._registry.ownerOf(tabId))
+      return false;
+    // Release first so Chrome's group-change event sees an unowned tab and
+    // does not claim it again after it leaves the DSH tab group.
+    await this._registry.release(tabId);
+    await this._groups.ungroup(tabId);
+    return true;
   }
 
   status(): SessionStatus[] {

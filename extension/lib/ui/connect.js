@@ -1,4 +1,5 @@
-import { a as PageHeader, c as check, d as require_client, f as require_react, i as ListItem, l as cross, n as getAuthToken, o as TabItem, p as __toESM, r as Button, s as alert, u as require_jsx_runtime } from "./authToken.js";
+import { i as __toESM, n as require_client, r as require_react, t as require_jsx_runtime } from "./jsx-runtime.js";
+import { a as PageHeader, c as check, i as ListItem, l as cross, n as getAuthToken, o as TabItem, r as Button, s as alert } from "./authToken.js";
 //#region src/ui/connect.tsx
 var import_react = /* @__PURE__ */ __toESM(require_react(), 1);
 var import_client = require_client();
@@ -7,7 +8,7 @@ var SUPPORTED_PROTOCOL_VERSIONS = [2, 3];
 var params = new URLSearchParams(window.location.search);
 var options = sessionOptions();
 function sessionOptions() {
-	let clientName = "unknown";
+	let clientName = "未知客户端";
 	try {
 		clientName = JSON.parse(params.get("client") || "{}").name || clientName;
 	} catch {}
@@ -24,12 +25,12 @@ function sessionOptions() {
 	};
 }
 function relayUrlError(relayUrl) {
-	if (!relayUrl) return "Missing mcpRelayUrl parameter in URL.";
+	if (!relayUrl) return "URL 中缺少 mcpRelayUrl 参数。";
 	try {
 		const host = new URL(relayUrl).hostname;
-		if (host !== "127.0.0.1" && host !== "[::1]") return `Playwright extension only allows loopback connections (127.0.0.1 or [::1]). Received host: ${host}`;
+		if (host !== "127.0.0.1" && host !== "[::1]") return `Playwright 扩展仅允许回环地址连接（127.0.0.1 或 [::1]）。收到的主机地址：${host}`;
 	} catch (e) {
-		return `Invalid mcpRelayUrl parameter in URL: ${relayUrl}. ${e}`;
+		return `URL 中的 mcpRelayUrl 参数无效：${relayUrl}。${e}`;
 	}
 }
 function requestedProtocolVersion() {
@@ -43,7 +44,7 @@ function protocolVersionError() {
 	};
 	if (options.protocolVersion < Math.min(...SUPPORTED_PROTOCOL_VERSIONS)) return {
 		type: "error",
-		message: "The client uses an unsupported protocol version. Update Playwright MCP or CLI to the latest version."
+		message: "客户端使用的协议版本不受支持。请将 Playwright MCP 或 CLI 更新到最新版本。"
 	};
 }
 var ConnectApp = () => {
@@ -59,11 +60,11 @@ var ConnectApp = () => {
 		}).catch((e) => ({ error: String(e) }));
 		if (response?.success) setStatus({
 			type: "connected",
-			message: `"${options.clientName}" connected.`
+			message: `“${options.clientName}”已连接。`
 		});
 		else setStatus({
 			type: "error",
-			message: response?.error || `"${options.clientName}" failed to connect.`
+			message: response?.error || `“${options.clientName}”连接失败。`
 		});
 	}, []);
 	(0, import_react.useEffect)(() => {
@@ -84,7 +85,7 @@ var ConnectApp = () => {
 			}
 			setStatus({
 				type: "connecting",
-				message: `"${options.clientName}" is trying to connect to the Playwright Extension.`
+				message: `“${options.clientName}”正在尝试连接到 Playwright 扩展。`
 			});
 			await chrome.runtime.sendMessage({
 				type: "connectionRequested",
@@ -102,7 +103,7 @@ var ConnectApp = () => {
 			if (token !== auth.token) {
 				setStatus({
 					type: "error",
-					message: auth.source === "dsh-pairing" ? "DSH pairing token mismatch. Run tools/install.ps1 again or reload the unpacked extension." : "Invalid token provided."
+					message: auth.source === "dsh-pairing" ? "DSH 配对令牌不匹配。请重新运行 tools/install.ps1，或重新加载未打包的扩展程序。" : "提供的令牌无效。"
 				});
 				return;
 			}
@@ -131,7 +132,7 @@ var ConnectApp = () => {
 			href: "manage.html",
 			target: "_blank",
 			rel: "noreferrer",
-			children: "Manage clients"
+			children: "管理客户端"
 		}) }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "card",
 			children: [
@@ -141,23 +142,23 @@ var ConnectApp = () => {
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "warning-banner",
 						children: [alert(), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-							"Allowing this connection exposes the entire browser to the client, including any signed-in sessions, cookies, and content in other tabs and windows. Once approved, the client may also be able to reconnect later without showing this dialog again, unless you rotate the token on the ",
+							"允许此连接会将整个浏览器暴露给客户端，包括任何已登录的会话、Cookie，以及其他标签页和窗口中的内容。 批准后，除非你在",
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
 								href: "manage.html",
 								target: "_blank",
 								rel: "noreferrer",
-								children: "Manage clients"
+								children: "管理客户端"
 							}),
-							" page and then restart the browser."
+							"页面轮换令牌并重启浏览器， 否则客户端之后可能无需再次显示此对话框即可重新连接。"
 						] })]
 					}), candidates && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "muted",
-							children: ["Select one tab group or some tabs for the client.", options.tabGroup && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: " You can drag more tabs into the tab group of the client later." })]
+							children: ["为此客户端选择一个标签组或若干标签页。", options.tabGroup && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: " 稍后你可以将更多标签页拖入该客户端的标签组。" })]
 						}),
 						candidates.groups.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
 							className: "list-title",
-							children: "Tab groups"
+							children: "标签组"
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 							className: "list",
 							children: candidates.groups.map((group) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GroupItem, {
@@ -168,7 +169,7 @@ var ConnectApp = () => {
 						})] }),
 						candidates.tabs.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
 							className: "list-title",
-							children: "Tabs"
+							children: "标签页"
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 							className: "list",
 							children: candidates.tabs.map((tab) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TabItem, {
@@ -187,7 +188,7 @@ var ConnectApp = () => {
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
 						variant: "primary",
 						onClick: () => connect(selection),
-						children: "Allow"
+						children: "允许"
 					})]
 				})
 			]
@@ -195,10 +196,10 @@ var ConnectApp = () => {
 	});
 };
 function selectionSummary(selection) {
-	if (selection.groupId !== void 0) return "1 tab group selected.";
+	if (selection.groupId !== void 0) return "已选择 1 个标签组。";
 	const count = selection.tabIds?.length ?? 0;
-	if (count) return count === 1 ? "1 tab selected." : `${count} tabs selected.`;
-	return "Nothing selected. The client gets a new blank tab.";
+	if (count) return count === 1 ? "已选择 1 个标签页。" : `已选择 ${count} 个标签页。`;
+	return "未选择任何内容。客户端将获得一个新的空白标签页。";
 }
 var GROUP_COLORS = {
 	grey: "#5f6368",
@@ -217,21 +218,21 @@ var GroupItem = ({ group, checked, onClick }) => {
 			className: "tab-favicon group-dot",
 			style: { backgroundColor: GROUP_COLORS[group.color] }
 		}),
-		title: group.title || "Unnamed group",
-		subtitle: `Tab group, ${group.tabs.length === 1 ? "1 tab" : `${group.tabs.length} tabs`}`,
+		title: group.title || "未命名标签组",
+		subtitle: `标签组，${group.tabs.length === 1 ? "1 个标签页" : `${group.tabs.length} 个标签页`}`,
 		checked,
 		onClick
 	});
 };
 var VersionMismatchError = ({ extensionVersion }) => {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-		"The DSH client requires a newer extension build (loaded version: ",
+		"DSH 客户端需要更新版本的扩展构建（当前已加载版本：",
 		extensionVersion,
-		").",
+		"）。",
 		" ",
-		"Run ",
+		"请从 DSH Chrome 桥接器仓库运行 ",
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: "tools/sync.ps1" }),
-		" from the DSH Chrome Bridge repository, or reload the unpacked extension after pulling the latest build."
+		"，或在拉取最新构建后重新加载未打包的扩展程序。"
 	] });
 };
 var StatusBanner = ({ status }) => {

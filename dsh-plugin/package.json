@@ -3,7 +3,7 @@
   "version": "0.8.0",
   "private": true,
   "type": "module",
-  "description": "Native DeepSeek Harness adapter for DSH Chrome Bridge: one auto-paired Chrome tab group per DSH session, named after that session, with lazy startup and idle release.",
+  "description": "面向 DeepSeek Harness 的 DSH Chrome 桥接器原生适配插件：为每个 DSH 会话自动配对独立的 Chrome 标签组，以会话命名，支持懒启动与空闲释放。",
   "license": "Apache-2.0",
   "main": "index.js",
   "exports": {

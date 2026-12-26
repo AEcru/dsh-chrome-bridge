@@ -87,7 +87,7 @@ export class TabGroupManager {
       return;
     const color = (options.color ?? this._firstFreeColor()) as GroupColor;
     if (!CLIENT_COLORS.includes(color))
-      throw new Error(`Unsupported tab group color "${color}". Use one of: ${CLIENT_COLORS.join(', ')}.`);
+      throw new Error(`不支持的标签组颜色“${color}”。请使用以下值之一：${CLIENT_COLORS.join(', ')}。`);
     this._groups.set(session, new ClientTabGroup(options.title, `Playwright · ${session.options.clientName}`, color));
   }
 

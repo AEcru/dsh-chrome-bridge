@@ -33,6 +33,13 @@ type BridgeInfo = {
   upstream: string;
 };
 
+function upstreamLabel(upstream: string | undefined): string {
+  if (!upstream)
+    return 'Playwright 扩展 0.7.0';
+  const match = /^playwright-extension@(.+)$/.exec(upstream);
+  return match ? `Playwright 扩展 ${match[1]}` : upstream;
+}
+
 const ManageApp: React.FC = () => {
   const [connections, setConnections] = useState<Connection[]>([]);
   const [bridge, setBridge] = useState<BridgeInfo | null>(null);
@@ -84,27 +91,27 @@ const ManageApp: React.FC = () => {
       <PageHeader />
       <div className='card'>
         <div className='card-header'>
-          <h2 className='card-title'>DSH Chrome Bridge</h2>
+          <h2 className='card-title'>DSH Chrome 桥接器</h2>
         </div>
         <div className='card-body'>
           <div className='muted'>
-            DSH-adapted build of {bridge?.upstream ?? 'Playwright Extension 0.7.0'}: {bridge?.version ?? chrome.runtime.getManifest().version}
-            {bridge?.buildId ? ` · ${bridge.buildId}` : ''}.
+            DSH 适配版本，基于 {upstreamLabel(bridge?.upstream)}：版本 {bridge?.version ?? chrome.runtime.getManifest().version}
+            {bridge?.buildId ? ` · 构建 ${bridge.buildId}` : ''}。
           </div>
           <div className='muted'>
-            DSH pairs automatically through a per-machine token and works in its own background tab group. When Git sync pulls a newer build, this extension reloads itself once no client is connected.
+            DSH Chrome 桥接器通过每台机器独立的令牌自动配对，并在独立的后台标签组中工作。当 Git 同步拉取到更新的构建后，本扩展会在没有客户端连接时自动重新加载。
           </div>
         </div>
       </div>
-      <h2 className='section-title'>Connected clients</h2>
+      <h2 className='section-title'>已连接的客户端</h2>
       {connections.map(connection => (
         <div className='card connection' key={connection.id}>
           <div className='card-header'>
             <div>
               <h2 className='card-title'>{connection.clientName}</h2>
-              <div className='muted'>{connection.tabs.length === 1 ? '1 tab' : `${connection.tabs.length} tabs`}</div>
+              <div className='muted'>{connection.tabs.length === 1 ? '1 个标签页' : `${connection.tabs.length} 个标签页`}</div>
             </div>
-            <Button variant='default' onClick={() => disconnect(connection.id)}>Disconnect</Button>
+            <Button variant='default' onClick={() => disconnect(connection.id)}>断开连接</Button>
           </div>
           {connection.tabs.length > 0 && (
             <div className='list'>
@@ -116,7 +123,7 @@ const ManageApp: React.FC = () => {
       {!connections.length && (
         <div className='card'>
           <div className='status-banner empty'>
-            No clients are connected. DSH Chrome Bridge connects automatically when a DSH session starts using browser tools.
+            当前没有已连接的客户端。当 DSH 会话开始使用浏览器工具时，DSH Chrome 桥接器会自动连接。
           </div>
         </div>
       )}

@@ -48,10 +48,25 @@ export type SessionStatus = {
   tabIds: number[];
 };
 
+export type PopupState = {
+  controlled: boolean;
+  connectedClients: number;
+  tabFound: boolean;
+  tabTitle: string;
+  reloadable: boolean;
+  clientName?: string;
+  groupTitle?: string;
+};
+
 export type PageMessage =
   | { type: 'connectionRequested', mcpRelayUrl: string }
   | { type: 'getCandidates' }
   | { type: 'connect', options: SessionOptions, selection: Selection }
   | { type: 'keepalive' }
   | { type: 'getStatus' }
-  | { type: 'disconnect', sessionId: number };
+  | { type: 'disconnect', sessionId: number }
+  | { type: 'getPopupState', tabId?: number }
+  | { type: 'setAutoReload', enabled: boolean }
+  | { type: 'excludeTab', tabId: number }
+  | { type: 'hardReloadTab', tabId: number }
+  | { type: 'openManage' };

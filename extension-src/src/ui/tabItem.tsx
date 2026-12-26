@@ -33,7 +33,7 @@ export const PageHeader: React.FC<{ children?: React.ReactNode }> = ({ children 
   return (
     <header className='page-header'>
       <img className='page-logo' src='icons/icon-48.png' alt='' />
-      <h1 className='page-title'>DSH Chrome Bridge</h1>
+      <h1 className='page-title'>DSH Chrome 桥接器</h1>
       {children}
     </header>
   );
@@ -71,5 +71,5 @@ export const TabItem: React.FC<{ tab: chrome.tabs.Tab, checked?: boolean, onClic
   const icon = tab.favIconUrl && !iconFailed
     ? <img className='tab-favicon' src={tab.favIconUrl} alt='' onError={() => setIconFailed(true)} />
     : icons.page();
-  return <ListItem icon={icon} title={tab.title || 'Untitled'} subtitle={tab.url} checked={checked} onClick={onClick} />;
+  return <ListItem icon={icon} title={tab.title || '未命名标签页'} subtitle={tab.url} checked={checked} onClick={onClick} />;
 };

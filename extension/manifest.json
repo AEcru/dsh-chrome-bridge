@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "DSH Chrome Bridge",
+  "name": "DSH Chrome 桥接器",
   "version": "0.8.0",
-  "description": "DSH-adapted Playwright Extension fork: local auto-pairing, session-named background tabs and Git-driven self-update for DeepSeek Harness.",
+  "description": "适配 DSH 的 Playwright 扩展分支：支持本机自动配对、以会话命名的后台标签页，以及由 Git 同步驱动的自动更新。",
   "homepage_url": "https://github.com/AEcru/dsh-chrome-bridge",
   "permissions": [
     "debugger",
@@ -20,7 +20,8 @@
     "type": "module"
   },
   "action": {
-    "default_title": "DSH Chrome Bridge",
+    "default_title": "DSH Chrome 桥接器",
+    "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon-16.png",
       "32": "icons/icon-32.png",

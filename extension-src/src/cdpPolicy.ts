@@ -29,5 +29,5 @@ const BROWSER_STATE_METHODS = new Set([
 
 export function checkCdpMethod(method: string): void {
   if (BROWSER_STATE_METHODS.has(method))
-    throw new Error(`${method} is not allowed: it changes the state of the browser, not of the tab`);
+    throw new Error(`${method} 不被允许：它更改的是浏览器整体状态，而非标签页状态`);
 }

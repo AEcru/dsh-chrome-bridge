@@ -43,7 +43,7 @@ export class OwnedTab {
     await chrome.debugger.attach({ tabId: this.tabId }, requiredVersion);
     if (this._disposed) {
       await this._detachDebugger();
-      throw new Error(`Tab ${this.tabId} is not owned by this client`);
+      throw new Error(`标签页 ${this.tabId} 不属于此客户端`);
     }
     this._setAttached(true);
   }
@@ -129,7 +129,7 @@ function showBadge(tabId: number, attached: boolean): void {
   const updates = attached ? [
     chrome.action.setBadgeText({ tabId, text: '✓' }),
     chrome.action.setBadgeBackgroundColor({ tabId, color: '#4CAF50' }),
-    chrome.action.setTitle({ tabId, title: 'Connected to Playwright client' }),
+    chrome.action.setTitle({ tabId, title: '已连接到 Playwright 客户端' }),
   ] : [
     chrome.action.setBadgeText({ tabId, text: '' }),
     chrome.action.setTitle({ tabId, title: '' }),

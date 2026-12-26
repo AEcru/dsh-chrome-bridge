@@ -1,8 +1,14 @@
-import { a as PageHeader, d as require_client, f as require_react, o as TabItem, p as __toESM, r as Button, t as AuthTokenSection, u as require_jsx_runtime } from "./authToken.js";
+import { i as __toESM, n as require_client, r as require_react, t as require_jsx_runtime } from "./jsx-runtime.js";
+import { a as PageHeader, o as TabItem, r as Button, t as AuthTokenSection } from "./authToken.js";
 //#region src/ui/manage.tsx
 var import_react = /* @__PURE__ */ __toESM(require_react(), 1);
 var import_client = require_client();
 var import_jsx_runtime = require_jsx_runtime();
+function upstreamLabel(upstream) {
+	if (!upstream) return "Playwright 扩展 0.7.0";
+	const match = /^playwright-extension@(.+)$/.exec(upstream);
+	return match ? `Playwright 扩展 ${match[1]}` : upstream;
+}
 var ManageApp = () => {
 	const [connections, setConnections] = (0, import_react.useState)([]);
 	const [bridge, setBridge] = (0, import_react.useState)(null);
@@ -60,29 +66,29 @@ var ManageApp = () => {
 					className: "card-header",
 					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
 						className: "card-title",
-						children: "DSH Chrome Bridge"
+						children: "DSH Chrome 桥接器"
 					})
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "card-body",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "muted",
 						children: [
-							"DSH-adapted build of ",
-							bridge?.upstream ?? "Playwright Extension 0.7.0",
-							": ",
+							"DSH 适配版本，基于 ",
+							upstreamLabel(bridge?.upstream),
+							"：版本 ",
 							bridge?.version ?? chrome.runtime.getManifest().version,
-							bridge?.buildId ? ` · ${bridge.buildId}` : "",
-							"."
+							bridge?.buildId ? ` · 构建 ${bridge.buildId}` : "",
+							"。"
 						]
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 						className: "muted",
-						children: "DSH pairs automatically through a per-machine token and works in its own background tab group. When Git sync pulls a newer build, this extension reloads itself once no client is connected."
+						children: "DSH Chrome 桥接器通过每台机器独立的令牌自动配对，并在独立的后台标签组中工作。当 Git 同步拉取到更新的构建后，本扩展会在没有客户端连接时自动重新加载。"
 					})]
 				})]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
 				className: "section-title",
-				children: "Connected clients"
+				children: "已连接的客户端"
 			}),
 			connections.map((connection) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "card connection",
@@ -93,11 +99,11 @@ var ManageApp = () => {
 						children: connection.clientName
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 						className: "muted",
-						children: connection.tabs.length === 1 ? "1 tab" : `${connection.tabs.length} tabs`
+						children: connection.tabs.length === 1 ? "1 个标签页" : `${connection.tabs.length} 个标签页`
 					})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
 						variant: "default",
 						onClick: () => disconnect(connection.id),
-						children: "Disconnect"
+						children: "断开连接"
 					})]
 				}), connection.tabs.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 					className: "list",
@@ -111,7 +117,7 @@ var ManageApp = () => {
 				className: "card",
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 					className: "status-banner empty",
-					children: "No clients are connected. DSH Chrome Bridge connects automatically when a DSH session starts using browser tools."
+					children: "当前没有已连接的客户端。当 DSH 会话开始使用浏览器工具时，DSH Chrome 桥接器会自动连接。"
 				})
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AuthTokenSection, {})

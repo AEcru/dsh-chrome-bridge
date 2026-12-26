@@ -60,13 +60,13 @@ try {
 
     $block = ''
     if (-not $Remove) {
-        if (-not (Test-Path -LiteralPath $ruleFile)) { throw "Rule template not found: $ruleFile" }
+        if (-not (Test-Path -LiteralPath $ruleFile)) { throw "未找到规则模板：$ruleFile" }
         $block = [IO.File]::ReadAllText($ruleFile, [Text.Encoding]::UTF8)
         $block = $block.TrimStart([char]0xFEFF).Replace("`r`n", "`n").Replace("`r", "`n")
         if ($newline -eq "`r`n") { $block = $block.Replace("`n", "`r`n") }
         $block = $block.TrimEnd("`r", "`n")
         if (-not $block.StartsWith($beginMarker) -or -not $block.EndsWith($endMarker)) {
-            throw "Rule template must start with the BEGIN marker and end with the END marker: $ruleFile"
+            throw "规则模板必须以 BEGIN 标记开头并以 END 标记结尾：$ruleFile"
         }
     }
 
@@ -74,10 +74,10 @@ try {
     $beginIndex = $text.IndexOf($beginMarker, [StringComparison]::Ordinal)
     $endIndex = $text.IndexOf($endMarker, [StringComparison]::Ordinal)
     if (($beginIndex -ge 0) -ne ($endIndex -ge 0)) {
-        throw "AGENTS.md contains only one DSH Chrome Bridge rule marker; refusing to edit automatically ($target)"
+        throw "AGENTS.md 中只包含一个 DSH Chrome Bridge 规则标记；拒绝自动编辑（$target）"
     }
     if ($beginIndex -ge 0 -and $endIndex -lt $beginIndex) {
-        throw "AGENTS.md has DSH Chrome Bridge rule markers in the wrong order; refusing to edit automatically ($target)"
+        throw "AGENTS.md 中的 DSH Chrome Bridge 规则标记顺序错误；拒绝自动编辑（$target）"
     }
 
     if ($Remove) {
@@ -109,13 +109,13 @@ try {
     if ($text -ceq $originalText) {
         try {
             $linked = @(& fsutil.exe hardlink list $target 2>$null | Where-Object { $_ -and $_.Trim() })
-            if ($linked.Count -gt 1) { Say ("[dsh-rule] NOTE: $target currently has $($linked.Count) hard links; a future change will detach DSH's path and leave the other linked files untouched") }
+            if ($linked.Count -gt 1) { Say ("[dsh-rule] 提示：$target 当前有 $($linked.Count) 个硬链接；后续更改将分离 DSH 的路径，并保持其他链接文件不变") }
         } catch { }
-        Say "[dsh-rule] unchanged: $target"
+        Say "[dsh-rule] 未变化：$target"
         exit 0
     }
     if ($Check) {
-        Say "[dsh-rule] would update: $target"
+        Say "[dsh-rule] 将会更新：$target"
         exit 0
     }
 
@@ -135,7 +135,7 @@ try {
     try {
         $links = @(& fsutil.exe hardlink list $target 2>$null | Where-Object { $_ -and $_.Trim() })
         if ($links.Count -gt 1) {
-            Say ("[dsh-rule] target has {0} hard links; detaching DSH's path so other linked files (for example Codex rules) stay unchanged" -f $links.Count)
+            Say ("[dsh-rule] 目标文件有 {0} 个硬链接；正在分离 DSH 的路径，使其他链接文件（例如 Codex 规则）保持不变" -f $links.Count)
         }
     } catch { }
     $dir = Split-Path -Parent $target
@@ -150,10 +150,16 @@ try {
         if (Test-Path -LiteralPath $tempPath) { Remove-Item -LiteralPath $tempPath -Force -ErrorAction SilentlyContinue }
         throw
     }
-    Say ("[dsh-rule] {0}: {1}" -f $action, $target)
-    if ($backupPath) { Say "[dsh-rule] backup: $backupPath" }
+    $actionLabel = switch ($action) {
+        'removed' { '已移除' }
+        'updated-or-verified' { '已更新或已验证' }
+        'installed' { '已安装' }
+        default { $action }
+    }
+    Say ("[dsh-rule] {0}：{1}" -f $actionLabel, $target)
+    if ($backupPath) { Say "[dsh-rule] 已备份：$backupPath" }
     exit 0
 } catch {
-    Write-Host ("[dsh-rule] ERROR: " + $_.Exception.Message) -ForegroundColor Red
+    Write-Host ("[dsh-rule] 错误：" + $_.Exception.Message) -ForegroundColor Red
     exit 1
 }

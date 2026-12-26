@@ -78,9 +78,9 @@ export class TabRegistry {
     if (owner === session)
       return;
     if (owner)
-      throw new Error('This tab is already connected to another client');
+      throw new Error('该标签页已连接到其他客户端');
     if (this._reservedTabIds.has(tabId))
-      throw new Error('This tab is a connect page');
+      throw new Error('该标签页是连接页面');
     const ownedTab = new OwnedTab(tab, session, options.announce);
     this._tabs.set(tabId, ownedTab);
     ownedTab.announce(tab);

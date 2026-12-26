@@ -56,7 +56,7 @@ function Invoke-Native {
         $text = "$line"
         if ($text.Trim()) { Say ("  " + $text) }
     }
-    if ($code -ne 0) { throw "$Activity failed (exit $code)" }
+    if ($code -ne 0) { throw "$Activity 失败（退出码 $code）" }
 }
 
 function New-PairingToken {
@@ -68,7 +68,7 @@ function New-PairingToken {
 
 try {
     . (Join-Path $PSScriptRoot 'sync-task.ps1')
-    if ($env:OS -ne 'Windows_NT') { throw 'DSH Chrome Bridge installer supports Windows only.' }
+    if ($env:OS -ne 'Windows_NT') { throw 'DSH Chrome 桥接器安装程序仅支持 Windows。' }
     $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).Path
     $root = Split-Path -Parent $RepoRoot
     $stateDir = Join-Path $root 'state'
@@ -81,46 +81,46 @@ try {
     $manifest = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $srcDir 'manifest.json') | ConvertFrom-Json
     $ChromeProfileDirectory = $ChromeProfileDirectory.Trim()
     if (-not $ChromeProfileDirectory -or $ChromeProfileDirectory -in @('.', '..') -or $ChromeProfileDirectory -match '[\\/\r\n]') {
-        throw 'Invalid -ChromeProfileDirectory. Use the last path component shown at chrome://version (for example Default or Profile 1), without slashes.'
+        throw '无效的 -ChromeProfileDirectory。请填写 chrome://version 中显示的路径最后一段（例如 Default 或 Profile 1），不要包含斜杠。'
     }
 
-    Say "DSH Chrome Bridge installer (extension $($manifest.version))"
-    Say "repo=$RepoRoot"
-    Say "root=$root"
+    Say "DSH Chrome 桥接器安装程序（扩展版本 $($manifest.version)）"
+    Say "仓库=$RepoRoot"
+    Say "安装根目录=$root"
 
     New-Item -ItemType Directory -Force -Path $stateDir | Out-Null
 
     # --- Toolchain checks -------------------------------------------------
     $nodeCmd = Get-Command node.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (-not $nodeCmd) { throw 'Node.js >= 20 is required but node.exe was not found on PATH.' }
+    if (-not $nodeCmd) { throw '需要 Node.js >= 20，但在 PATH 中未找到 node.exe。' }
     $nodePath = $nodeCmd.Source
     $nodeVerRaw = (& $nodePath -p "process.versions.node" 2>$null | Select-Object -First 1)
     $nodeVer = [version]$nodeVerRaw
-    if ($nodeVer -lt [version]'20.0.0') { throw "Node.js >= 20 is required; found $nodeVerRaw at $nodePath" }
-    Say "node=$nodePath ($nodeVerRaw)"
+    if ($nodeVer -lt [version]'20.0.0') { throw "需要 Node.js >= 20；在 $nodePath 找到的版本为 $nodeVerRaw" }
+    Say "Node 路径=$nodePath（$nodeVerRaw）"
 
     $npmCmd = Get-Command npm.cmd -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (-not $npmCmd) { throw 'npm.cmd was not found on PATH.' }
+    if (-not $npmCmd) { throw '在 PATH 中未找到 npm.cmd。' }
     $npmPath = $npmCmd.Source
-    Say "npm=$npmPath"
+    Say "npm 路径=$npmPath"
 
     $gitCmd = Get-Command git.exe -ErrorAction SilentlyContinue | Select-Object -First 1
     $gitPath = if ($gitCmd) { $gitCmd.Source } else { $null }
-    if ($gitPath) { Say "git=$gitPath" } else { Say 'WARN: git.exe not found; automatic updates will not work until Git is installed.' }
+    if ($gitPath) { Say "Git 路径=$gitPath" } else { Say '警告：未找到 git.exe；安装 Git 前自动更新将无法工作。' }
 
     # --- Build toolchain + extension -------------------------------------
     if (-not (Test-Path -LiteralPath (Join-Path $srcDir 'node_modules\vite\package.json'))) {
-        Say 'Installing extension build dependencies (npm ci)...'
-        Invoke-Native -FilePath $npmPath -Arguments @('ci', '--prefix', $srcDir, '--ignore-scripts', '--no-audit', '--no-fund') -Activity 'npm ci (extension-src)'
+        Say '正在安装扩展构建依赖（npm ci）…'
+        Invoke-Native -FilePath $npmPath -Arguments @('ci', '--prefix', $srcDir, '--ignore-scripts', '--no-audit', '--no-fund') -Activity 'npm ci（extension-src）'
     }
     if (-not $SkipBuild) {
-        Say 'Building unpacked extension...'
-        Invoke-Native -FilePath $nodePath -Arguments @((Join-Path $RepoRoot 'tools\build-extension.mjs')) -Activity 'extension build'
+        Say '正在构建未打包扩展…'
+        Invoke-Native -FilePath $nodePath -Arguments @((Join-Path $RepoRoot 'tools\build-extension.mjs')) -Activity '扩展构建'
     }
     $infoPath = Join-Path $extDir 'build-info.json'
-    if (-not (Test-Path -LiteralPath $infoPath)) { throw "Missing $infoPath; build the extension first or run without -SkipBuild." }
+    if (-not (Test-Path -LiteralPath $infoPath)) { throw "缺少 $infoPath；请先构建扩展，或不要传入 -SkipBuild。" }
     $buildInfo = Get-Content -Raw -Encoding UTF8 -LiteralPath $infoPath | ConvertFrom-Json
-    Say "extension=$extDir build=$($buildInfo.buildId)"
+    Say "扩展=$extDir 构建=$($buildInfo.buildId)"
 
     # --- Pinned runtime ---------------------------------------------------
     $runtimeCli = Join-Path $runtimeDir 'node_modules\@playwright\mcp\cli.js'
@@ -130,17 +130,17 @@ try {
             name = 'dsh-chrome-bridge-runtime'
             version = $buildInfo.version
             private = $true
-            description = 'Pinned MCP stdio runtime for DSH Chrome Bridge (upstream @playwright/mcp).'
+            description = 'DSH Chrome 桥接器固定版本的 MCP stdio 运行时（上游 @playwright/mcp）。'
             dependencies = [ordered]@{ '@playwright/mcp' = '0.0.88' }
         }
         Write-Utf8NoBom $runtimePkg (($runtimeManifest | ConvertTo-Json -Depth 5) + "`n")
     }
     if (-not (Test-Path -LiteralPath $runtimeCli)) {
-        Say 'Installing pinned @playwright/mcp@0.0.88 runtime...'
-        Invoke-Native -FilePath $npmPath -Arguments @('install', '--prefix', $runtimeDir, '--ignore-scripts', '--no-audit', '--no-fund', '--save-exact', '@playwright/mcp@0.0.88') -Activity 'npm install (runtime)'
+        Say '正在安装固定版本的 @playwright/mcp@0.0.88 运行时…'
+        Invoke-Native -FilePath $npmPath -Arguments @('install', '--prefix', $runtimeDir, '--ignore-scripts', '--no-audit', '--no-fund', '--save-exact', '@playwright/mcp@0.0.88') -Activity 'npm install（运行时）'
     }
-    if (-not (Test-Path -LiteralPath $runtimeCli)) { throw "Playwright MCP runtime is missing at $runtimeCli" }
-    Say "runtime=$runtimeCli"
+    if (-not (Test-Path -LiteralPath $runtimeCli)) { throw "缺少 Playwright MCP 运行时：$runtimeCli" }
+    Say "运行时=$runtimeCli"
 
     # --- Per-machine pairing token ---------------------------------------
     $needToken = $true
@@ -157,15 +157,15 @@ try {
             createdAt = (Get-Date).ToString('o')
         }
         Write-Utf8NoBom $pairFile (($pairing | ConvertTo-Json) + "`n")
-        Say 'Generated new per-machine pairing token (stored only in extension\pairing.json).'
+        Say '已生成本机专用的随机配对令牌（仅保存在 extension\pairing.json）。'
     } else {
-        Say 'Reusing existing per-machine pairing token.'
+        Say '正在复用现有的本机配对令牌。'
     }
 
     # --- Native DSH plugin bundle ----------------------------------------
     $bundleSrc = Join-Path $RepoRoot 'dsh-plugin'
     if (-not (Test-Path -LiteralPath (Join-Path $bundleSrc 'index.js'))) {
-        throw "Missing native plugin source at $bundleSrc"
+        throw "缺少原生插件源文件：$bundleSrc"
     }
     if (Test-Path -LiteralPath $bundleDir) { Remove-Item -LiteralPath $bundleDir -Recurse -Force }
     New-Item -ItemType Directory -Force -Path $bundleDir | Out-Null
@@ -174,13 +174,13 @@ try {
     $bundlePkg = Get-Content -Raw -Encoding UTF8 -LiteralPath $bundlePkgPath | ConvertFrom-Json
     $bundlePkg.version = [string]$buildInfo.version
     Write-Utf8NoBom $bundlePkgPath (($bundlePkg | ConvertTo-Json -Depth 8) + "`n")
-    Say "bundle=$bundleDir (native per-Session plugin)"
+    Say "插件包=$bundleDir（原生逐会话插件）"
 
     # --- Global DSH rule (managed block in <DSH_HOME>/AGENTS.md) -----------
     $ruleScript = Join-Path $RepoRoot 'tools\apply-dsh-rule.ps1'
-    if (-not (Test-Path -LiteralPath $ruleScript)) { throw "Missing rule installer: $ruleScript" }
-    Say 'Applying global DSH browser-automation rule...'
-    Invoke-Native -FilePath 'powershell.exe' -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $ruleScript) -Activity 'global DSH rule update'
+    if (-not (Test-Path -LiteralPath $ruleScript)) { throw "缺少规则安装脚本：$ruleScript" }
+    Say '正在应用全局 DSH 浏览器自动化规则…'
+    Invoke-Native -FilePath 'powershell.exe' -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $ruleScript) -Activity '全局 DSH 规则更新'
 
     # --- Sync scheduled task ---------------------------------------------
     $taskName = 'DSH Chrome Bridge Sync'
@@ -191,15 +191,15 @@ try {
             try {
                 $taskState = Register-DshSyncTask -TaskName $taskName -SyncScript $syncScript
                 $taskRegistered = $true
-                Say ("sync task registered: {0} (daily at {1})" -f $taskName, (@($taskState.expectedTimes) -join ', '))
+                Say ("已注册同步任务：{0}（每日 {1}）" -f $taskName, (@($taskState.expectedTimes) -join '、'))
             } catch {
-                Say ("WARN: could not register scheduled task: " + $_.Exception.Message)
+                Say ("警告：无法注册计划任务：" + $_.Exception.Message)
             }
         } else {
-            Say 'WARN: git or sync script missing; scheduled sync task was not registered.'
+            Say '警告：缺少 Git 或同步脚本；未注册自动同步任务。'
         }
     } else {
-        Say 'Scheduled sync task registration skipped (-NoSyncTask).'
+        Say '已跳过计划同步任务注册（-NoSyncTask）。'
     }
 
     # Make sure unconfigured git identity does not block auto-commits.
@@ -211,7 +211,7 @@ try {
             $candidateEmail = "$env:USERNAME@$env:COMPUTERNAME"
             if (-not $name) { & git -C $RepoRoot config user.name $candidateName | Out-Null }
             if (-not $email) { & git -C $RepoRoot config user.email $candidateEmail | Out-Null }
-            Say "Set repository-local git identity to $candidateName <$candidateEmail> (change it before pushing if desired)."
+            Say "已将仓库本地 Git 身份设置为 $candidateName <$candidateEmail>（如需推送，可先按需修改）。"
         }
     }
 
@@ -246,19 +246,19 @@ try {
     Remove-Item -LiteralPath (Join-Path $stateDir 'install-error.json') -ErrorAction SilentlyContinue
 
     Say ''
-    Say 'NEXT STEPS (Chrome UI + DSH tool are intentionally not automated by this script):'
-    Say "1. Chrome: chrome://extensions -> enable Developer mode -> Load unpacked -> $extDir"
-    Say "   If the store Playwright Extension is installed, remove/disable it first (same extension ID)."
-    Say '2. DSH: call plugin_manager action=install_bundle with target:'
+    Say '后续步骤（Chrome 界面与 DSH 工具不会由此脚本自动操作）：'
+    Say "1. Chrome：打开 chrome://extensions -> 开启「开发者模式」 -> 点击「加载未打包的扩展程序」 -> 选择 $extDir"
+    Say "   若已安装商店版 Playwright 扩展，请先移除或禁用它（两者使用同一扩展 ID）。"
+    Say '2. DSH：调用 plugin_manager 的 install_bundle 动作，目标为：'
     Say "   $bundleDir"
-    Say '3. Start a new DSH session (or the next turn of an existing one); tools appear automatically as mcp__dsh-chrome__browser_*.'
-    Say "4. Verify: powershell -File `"$(Join-Path $RepoRoot 'tools\status.ps1')`""
+    Say '3. 新开一个 DSH 会话（或在现有会话的下一轮继续）；工具会自动以 mcp__dsh-chrome__browser_* 的形式出现。'
+    Say "4. 验证：powershell -File `"$(Join-Path $RepoRoot 'tools\status.ps1')`""
     Say ''
     Say 'INSTALL_OK'
     exit 0
 } catch {
     $message = $_.Exception.Message
-    Write-Host ("[install] ERROR: " + $message) -ForegroundColor Red
+    Write-Host ("[install] 错误：" + $message) -ForegroundColor Red
     try {
         if (-not $stateDir) {
             $resolvedRepo = (Resolve-Path -LiteralPath $RepoRoot).Path
@@ -267,7 +267,7 @@ try {
         $err = [ordered]@{
             timestamp = (Get-Date).ToString('o')
             message = $message
-            hint = 'Fix the condition above, or ask the user with ask_user_question before retrying. Details: README section "异常处理与向用户确认".'
+            hint = '请修复上述问题；重试前如需决策，请使用 ask_user_question 询问用户。详情见 README「异常处理与向用户确认」一节。'
         }
         Write-Utf8NoBom (Join-Path $stateDir 'install-error.json') (($err | ConvertTo-Json -Depth 4) + "`n")
     } catch { }

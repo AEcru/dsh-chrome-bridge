@@ -155,7 +155,7 @@ export class ClientSession {
       return chrome.tabs.create(properties);
     });
     if (this._channel.closed)
-      throw new Error('Client disconnected');
+      throw new Error('客户端已断开连接');
     // The response announces the tab to the client.
     this._registry.claim(tab, this, { announce: false });
     this._attachableTabIds.add(tab.id!);
@@ -184,12 +184,12 @@ export class ClientSession {
     if (!sessionId) {
       const [target] = this._targets.values();
       if (!target)
-        throw new Error(`No attached tab to forward browser-level command: ${method}`);
+        throw new Error(`没有可转发浏览器级命令的已附加标签页：${method}`);
       return target;
     }
     const target = this._findTarget(target => target.sessionId === sessionId || target.childSessionIds.has(sessionId));
     if (!target)
-      throw new Error(`No tab found for sessionId: ${sessionId}`);
+      throw new Error(`未找到 sessionId 对应的标签页：${sessionId}`);
     return target;
   }
 
@@ -199,12 +199,12 @@ export class ClientSession {
       return existing;
     const tab = this._registry.ownedTab(tabId);
     if (tab?.session !== this)
-      throw new Error(`Tab ${tabId} is not owned by this client`);
+      throw new Error(`标签页 ${tabId} 不属于此客户端`);
     await tab.attach('1.3');
     const { targetInfo } = await tab.sendCommand(undefined, 'Target.getTargetInfo') as { targetInfo: { targetId: string } };
     // The client can lose the tab during the attach. It then gets no target, because no detach event follows.
     if (this._registry.ownedTab(tabId) !== tab)
-      throw new Error(`Tab ${tabId} is not owned by this client`);
+      throw new Error(`标签页 ${tabId} 不属于此客户端`);
     const target: Target = { tab, sessionId: `pw-tab-${++this._lastSessionId}`, targetInfo, childSessionIds: new Set() };
     this._targets.set(tabId, target);
     this._channel.send({

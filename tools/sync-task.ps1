@@ -1,4 +1,4 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 <#
 .SYNOPSIS
     Shared definition and helpers for the DSH Chrome Bridge sync scheduled task.
@@ -78,9 +78,16 @@ function Get-DshSyncScheduleState {
         $enabled = ($trigger.Enabled -ne $false)
 
         $kind = ($class -replace '^MSFT_Task', '' -replace 'Trigger$', '').ToLowerInvariant()
-        $descriptor = if ($time) { "$kind $time" } else { $kind }
-        if ($interval) { $descriptor += " every=$interval" }
-        if (-not $enabled) { $descriptor += ' (disabled)' }
+        $kindLabel = switch ($kind) {
+            'daily' { '每日' }
+            'weekly' { '每周' }
+            'time' { '定时' }
+            'logon' { '登录时' }
+            default { $kind }
+        }
+        $descriptor = if ($time) { "$kindLabel $time" } else { $kindLabel }
+        if ($interval) { $descriptor += " 重复间隔=$interval" }
+        if (-not $enabled) { $descriptor += '（已禁用）' }
         $actual.Add($descriptor)
 
         $plainDaily = ($class -eq 'MSFT_TaskDailyTrigger') -and $enabled -and
@@ -119,7 +126,7 @@ function Update-DshSyncScheduleIfNeeded {
     [void](Set-ScheduledTask -TaskName $TaskName -Trigger $triggers -ErrorAction Stop)
     $after = Get-DshSyncScheduleState -TaskName $TaskName
     if (-not $after.matches) {
-        throw 'scheduled task triggers did not match the expected daily schedule after update'
+        throw '更新后计划任务触发器仍与预期的每日计划不匹配'
     }
     return 'updated'
 }
@@ -138,7 +145,7 @@ function Register-DshSyncTask {
     [void](Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $triggers -Force -ErrorAction Stop)
     $state = Get-DshSyncScheduleState -TaskName $TaskName
     if (-not $state.matches) {
-        throw 'scheduled task was registered but its triggers do not match the expected daily schedule'
+        throw '计划任务已注册，但其触发器与预期的每日计划不匹配'
     }
     return $state
 }

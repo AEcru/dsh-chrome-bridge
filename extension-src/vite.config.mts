@@ -48,7 +48,7 @@ export default defineConfig({
         emptyOutDir: false,
         minify: false,
         rollupOptions: {
-          input: ['src/ui/connect.html', 'src/ui/manage.html'],
+          input: ['src/ui/connect.html', 'src/ui/manage.html', 'src/ui/popup.html'],
           output: {
             manualChunks: undefined,
             entryFileNames: 'lib/ui/[name].js',

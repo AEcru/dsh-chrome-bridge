@@ -1,4 +1,4 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 <#
 .SYNOPSIS
     Bidirectional Git sync for DSH Chrome Bridge.
@@ -97,12 +97,12 @@ $exitCode = 1
 $lockAcquired = $false
 
 try {
-    if (-not (Test-Path -LiteralPath (Join-Path $RepoRoot '.git'))) { throw "Not a git repository: $RepoRoot" }
+    if (-not (Test-Path -LiteralPath (Join-Path $RepoRoot '.git'))) { throw "这不是 Git 仓库：$RepoRoot" }
 
     if (Test-Path -LiteralPath $lockFile) {
         $age = (Get-Date) - (Get-Item -LiteralPath $lockFile).LastWriteTime
         if ($age.TotalMinutes -lt 10) {
-            Write-Host 'sync already running; skipping this trigger'
+            Write-Host '同步已在运行；跳过本次触发'
             exit 0
         }
         Remove-Item -LiteralPath $lockFile -Force -ErrorAction SilentlyContinue
@@ -136,24 +136,31 @@ try {
             if ($install -and $install.syncTaskName) { $taskName = [string]$install.syncTaskName }
             $scheduleState = Update-DshSyncScheduleIfNeeded -TaskName $taskName
             $result.schedule = $scheduleState
-            Write-Log ("Sync schedule: daily at {0} [{1}]" -f ((Get-DshSyncScheduleTimes) -join ', '), $scheduleState)
+            $scheduleLabel = switch ([string]$scheduleState) {
+                'not-registered' { '未注册' }
+                'disabled' { '已禁用' }
+                'unchanged' { '无需调整' }
+                'updated' { '已更新' }
+                default { [string]$scheduleState }
+            }
+            Write-Log ("同步计划：每日 {0} [{1}]" -f ((Get-DshSyncScheduleTimes) -join '、'), $scheduleLabel)
         } catch {
-            Write-Log ("WARN: could not update sync task schedule: " + $_.Exception.Message)
+            Write-Log ("警告：无法更新同步任务计划：" + $_.Exception.Message)
         }
     }
 
     function Invoke-BuildIfPossible {
         if ($NoBuild) { return }
-        if (-not $nodePath) { throw 'Node.js was not found; run tools/install.ps1 first' }
+        if (-not $nodePath) { throw '未找到 Node.js；请先运行 tools/install.ps1' }
         $buildScript = Join-Path $RepoRoot 'tools\build-extension.mjs'
         $buildOutput = @(& $nodePath $buildScript 2>&1)
         if ($LASTEXITCODE -ne 0) {
-            throw ('Extension build failed: ' + (($buildOutput | ForEach-Object { "$_" }) -join ' '))
+            throw ('扩展构建失败：' + (($buildOutput | ForEach-Object { "$_" }) -join ' '))
         }
     }
 
     $currentBranch = (Invoke-Git @('rev-parse', '--abbrev-ref', 'HEAD')).Output
-    if ($currentBranch -ne $branch) { throw "Expected branch '$branch', found '$currentBranch'" }
+    if ($currentBranch -ne $branch) { throw "预期分支为「$branch」，实际为「$currentBranch」" }
 
     $remotes = @(& git -C $RepoRoot remote 2>$null)
     $syncRemotes = @()
@@ -161,8 +168,8 @@ try {
         if ($remotes -contains $name) { $syncRemotes += $name }
     }
     if ($syncRemotes.Count -eq 0 -and ($remotes -contains 'origin')) { $syncRemotes = @('origin') }
-    if ($syncRemotes.Count -eq 0) { throw 'No sync remotes configured (expected github and/or gitee)' }
-    if ($syncRemotes.Count -lt 2) { Write-Log ("WARN: only one sync remote configured: " + ($syncRemotes -join ', ')) }
+    if ($syncRemotes.Count -eq 0) { throw '未配置同步远端（需要 github 和/或 gitee）' }
+    if ($syncRemotes.Count -lt 2) { Write-Log ("警告：只配置了一个同步远端：" + ($syncRemotes -join '、')) }
 
     # 1. Capture local changes and rebuild before committing so generated extension/ is always current.
     $dirty = (Invoke-Git @('status', '--porcelain')).Output
@@ -193,17 +200,17 @@ try {
             }
             if ($recentEdit) { throw 'DSH_SYNC_SKIP::recent-local-edits' }
         }
-        Write-Log 'Local changes detected; rebuilding extension before commit'
+        Write-Log '检测到本地改动；提交前先重新构建扩展'
         Invoke-BuildIfPossible
         $add = Invoke-Git @('add', '-A')
-        if ($add.Code -ne 0) { throw "git add failed: $($add.Output)" }
+        if ($add.Code -ne 0) { throw "git add 失败：$($add.Output)" }
         $cached = Invoke-Git @('diff', '--cached', '--quiet')
         if ($cached.Code -ne 0) {
-            $msg = "dsh-sync: auto-commit from $env:COMPUTERNAME $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
+            $msg = "dsh-sync: 自动提交自 $env:COMPUTERNAME $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
             $commit = Invoke-Git @('commit', '-m', $msg)
-            if ($commit.Code -ne 0) { throw "git commit failed: $($commit.Output)" }
+            if ($commit.Code -ne 0) { throw "git commit 失败：$($commit.Output)" }
             $result.changed = $true
-            Write-Log "Committed local changes: $msg"
+            Write-Log "已提交本地改动：$msg"
         }
     }
 
@@ -214,10 +221,10 @@ try {
             $result.remotesReachable += $remote
         } else {
             $result.remotesUnreachable += $remote
-            Write-Log "WARN: fetch $remote failed: $($fetch.Output)"
+            Write-Log "警告：拉取 $remote 失败：$($fetch.Output)"
         }
     }
-    if ($result.remotesReachable.Count -eq 0) { throw 'No sync remote is reachable' }
+    if ($result.remotesReachable.Count -eq 0) { throw '没有可达的同步远端' }
 
     # 3. Integrate reachable remote tips (fast-forward, or rebase local commits when diverged).
     foreach ($remote in $result.remotesReachable) {
@@ -230,10 +237,10 @@ try {
         $headAncestor = Invoke-Git @('merge-base', '--is-ancestor', 'HEAD', $remoteRef)
         if ($headAncestor.Code -eq 0) {
             $merge = Invoke-Git @('merge', '--ff-only', $remoteRef)
-            if ($merge.Code -ne 0) { throw "fast-forward to $remoteRef failed: $($merge.Output)" }
+            if ($merge.Code -ne 0) { throw "快进到 $remoteRef 失败：$($merge.Output)" }
             $result.pulled += "$remote@$remoteSha"
             $result.changed = $true
-            Write-Log "Fast-forwarded from $remoteRef ($remoteSha)"
+            Write-Log "已从 $remoteRef（$remoteSha）快进"
             continue
         }
         $remoteAncestor = Invoke-Git @('merge-base', '--is-ancestor', $remoteRef, 'HEAD')
@@ -241,11 +248,11 @@ try {
             $rebase = Invoke-Git @('rebase', $remoteRef)
             if ($rebase.Code -ne 0) {
                 [void](Invoke-Git @('rebase', '--abort'))
-                throw "Diverged from $remoteRef and rebase conflicted; left working tree unchanged"
+                throw "与 $remoteRef 已分叉且变基发生冲突；已保持工作区不变"
             }
             $result.pulled += "rebase:$remote@$remoteSha"
             $result.changed = $true
-            Write-Log "Rebased local commits onto $remoteRef ($remoteSha)"
+            Write-Log "已将本地提交变基到 $remoteRef（$remoteSha）"
         }
     }
 
@@ -257,10 +264,10 @@ try {
             [void](Invoke-Git @('add', '-A'))
             $cached = Invoke-Git @('diff', '--cached', '--quiet')
             if ($cached.Code -ne 0) {
-                $msg = "dsh-sync: rebuild generated extension $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
+                $msg = "dsh-sync: 重新构建生成的扩展 $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
                 $commit = Invoke-Git @('commit', '-m', $msg)
-                if ($commit.Code -ne 0) { throw "git commit (rebuild) failed: $($commit.Output)" }
-                Write-Log "Committed regenerated build: $msg"
+                if ($commit.Code -ne 0) { throw "git commit（重新构建）失败：$($commit.Output)" }
+                Write-Log "已提交重新生成的构建：$msg"
             }
         }
     }
@@ -278,12 +285,12 @@ try {
             $ErrorActionPreference = $previousPreference
         }
         $ruleText = (($ruleOutput | ForEach-Object { "$_" }) -join ' ').Trim()
-        if ($ruleCode -ne 0) { throw "Global DSH rule update failed: $ruleText" }
+        if ($ruleCode -ne 0) { throw "全局 DSH 规则更新失败：$ruleText" }
         $result.globalRule = $ruleText
-        Write-Log "Global DSH rule: $ruleText"
+        Write-Log "全局 DSH 规则：$ruleText"
     } else {
-        $result.globalRule = 'rule script not found'
-        Write-Log 'WARN: tools/apply-dsh-rule.ps1 not found; global DSH rule was not refreshed'
+        $result.globalRule = '未找到规则脚本'
+        Write-Log '警告：未找到 tools/apply-dsh-rule.ps1；未刷新全局 DSH 规则'
     }
 
     # 5. Push updates to each reachable remote; never force.
@@ -297,13 +304,13 @@ try {
                 if ($remoteSha -eq $head) { continue }
                 $remoteAncestor = Invoke-Git @('merge-base', '--is-ancestor', $remoteRef, 'HEAD')
                 if ($remoteAncestor.Code -ne 0) {
-                    throw "Refusing non-fast-forward push to $remote; remote has commits not integrated locally"
+                    throw "拒绝向 $remote 进行非快进推送；远端存在尚未整合到本地的提交"
                 }
             }
             $push = Invoke-Git @('push', $remote, "HEAD:refs/heads/$branch")
-            if ($push.Code -ne 0) { throw "Push to $remote failed: $($push.Output)" }
+            if ($push.Code -ne 0) { throw "推送到 $remote 失败：$($push.Output)" }
             $result.pushed += $remote
-            Write-Log "Pushed $remote $($head.Substring(0, [Math]::Min(12, $head.Length)))"
+            Write-Log "已推送到 $remote $($head.Substring(0, [Math]::Min(12, $head.Length)))"
         }
     }
 
@@ -314,16 +321,16 @@ try {
     }
     $result.ok = $true
     $exitCode = 0
-    Write-Log "Sync complete: commit=$($result.commit.Substring(0, [Math]::Min(12, $result.commit.Length))) pushed=$($result.pushed -join ',')"
+    Write-Log "同步完成：提交=$($result.commit.Substring(0, [Math]::Min(12, $result.commit.Length))) 已推送=$($result.pushed -join '、')"
 } catch {
     if ($_.Exception.Message -like 'DSH_SYNC_SKIP::*') {
         $result.skipped = $_.Exception.Message.Replace('DSH_SYNC_SKIP::', '')
         $result.ok = $true
         $exitCode = 0
-        Write-Log 'Sync skipped this run: local edits are still settling (45s quiet period); retry later or run with -CommitNow.'
+        Write-Log '本次已跳过同步：本地改动仍在稳定中（需静默 45 秒）；请稍后重试或使用 -CommitNow。'
     } else {
         $result.error = $_.Exception.Message
-        Write-Log "ERROR: $($result.error)"
+        Write-Log "错误：$($result.error)"
         $exitCode = 1
     }
 } finally {

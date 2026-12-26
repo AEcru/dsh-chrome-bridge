@@ -45,12 +45,12 @@ var Channel = class Channel {
 		try {
 			await new Promise((resolve, reject) => {
 				ws.onopen = () => resolve();
-				ws.onerror = () => reject(/* @__PURE__ */ new Error("WebSocket error"));
-				timer = setTimeout(() => reject(/* @__PURE__ */ new Error("Connection timeout")), OPEN_TIMEOUT_MS);
+				ws.onerror = () => reject(/* @__PURE__ */ new Error("WebSocket 错误"));
+				timer = setTimeout(() => reject(/* @__PURE__ */ new Error("连接超时")), OPEN_TIMEOUT_MS);
 			});
 		} catch (error) {
 			ws.close();
-			throw new Error(`Failed to connect to MCP relay: ${error.message}`);
+			throw new Error(`无法连接到 MCP 中继：${error.message}`);
 		} finally {
 			clearTimeout(timer);
 		}
@@ -76,7 +76,7 @@ var Channel = class Channel {
 		try {
 			message = JSON.parse(data);
 		} catch (error) {
-			this.close(`Error parsing message: ${error.message}`);
+			this.close(`解析消息出错：${error.message}`);
 			return;
 		}
 		this.onMessage?.(message);
@@ -116,7 +116,7 @@ var BROWSER_STATE_METHODS = /* @__PURE__ */ new Set([
 	"Target.activateTarget"
 ]);
 function checkCdpMethod(method) {
-	if (BROWSER_STATE_METHODS.has(method)) throw new Error(`${method} is not allowed: it changes the state of the browser, not of the tab`);
+	if (BROWSER_STATE_METHODS.has(method)) throw new Error(`${method} 不被允许：它更改的是浏览器整体状态，而非标签页状态`);
 }
 //#endregion
 //#region src/clientSession.ts
@@ -245,7 +245,7 @@ var ClientSession = class {
 			if (windowId === void 0 || !error.message.includes("No window with id:")) throw error;
 			return chrome.tabs.create(properties);
 		});
-		if (this._channel.closed) throw new Error("Client disconnected");
+		if (this._channel.closed) throw new Error("客户端已断开连接");
 		this._registry.claim(tab, this, { announce: false });
 		this._attachableTabIds.add(tab.id);
 		return { targetId: (await this._attach(tab.id)).targetInfo.targetId };
@@ -263,21 +263,21 @@ var ClientSession = class {
 	_targetForSession(method, sessionId) {
 		if (!sessionId) {
 			const [target] = this._targets.values();
-			if (!target) throw new Error(`No attached tab to forward browser-level command: ${method}`);
+			if (!target) throw new Error(`没有可转发浏览器级命令的已附加标签页：${method}`);
 			return target;
 		}
 		const target = this._findTarget((target) => target.sessionId === sessionId || target.childSessionIds.has(sessionId));
-		if (!target) throw new Error(`No tab found for sessionId: ${sessionId}`);
+		if (!target) throw new Error(`未找到 sessionId 对应的标签页：${sessionId}`);
 		return target;
 	}
 	async _attach(tabId) {
 		const existing = this._targets.get(tabId);
 		if (existing) return existing;
 		const tab = this._registry.ownedTab(tabId);
-		if (tab?.session !== this) throw new Error(`Tab ${tabId} is not owned by this client`);
+		if (tab?.session !== this) throw new Error(`标签页 ${tabId} 不属于此客户端`);
 		await tab.attach("1.3");
 		const { targetInfo } = await tab.sendCommand(void 0, "Target.getTargetInfo");
-		if (this._registry.ownedTab(tabId) !== tab) throw new Error(`Tab ${tabId} is not owned by this client`);
+		if (this._registry.ownedTab(tabId) !== tab) throw new Error(`标签页 ${tabId} 不属于此客户端`);
 		const target = {
 			tab,
 			sessionId: `pw-tab-${++this._lastSessionId}`,
@@ -399,7 +399,7 @@ var ProtocolV2Channel = class {
 				return;
 			}
 		}
-		throw new Error(`Unknown method: ${method}`);
+		throw new Error(`未知方法：${method}`);
 	}
 	_handleCdpEvent(method, params, sessionId) {
 		if (sessionId) {
@@ -449,7 +449,7 @@ var ProtocolV2Channel = class {
 	}
 	_tab(target) {
 		const tab = target?.tabId !== void 0 && target.targetId === void 0 && target.extensionId === void 0 ? this._tabs.get(target.tabId) : void 0;
-		if (!tab) throw new Error(`Tab ${target?.tabId} is not owned by this client`);
+		if (!tab) throw new Error(`标签页 ${target?.tabId} 不属于此客户端`);
 		return tab;
 	}
 	_sendEvent(method, params) {
@@ -519,7 +519,7 @@ var ConnectionBroker = class {
 			const relayUrl = this._relayUrls.get(tabId);
 			this._relayUrls.delete(tabId);
 			this._didChangeActivity();
-			if (relayUrl) this._reject(relayUrl, "User closed the connect page");
+			if (relayUrl) this._reject(relayUrl, "用户关闭了连接页面");
 		});
 	}
 	async _reject(relayUrl, reason) {
@@ -533,7 +533,7 @@ var ConnectionBroker = class {
 	}
 	async connect(connectTabId, options, selection) {
 		const relayUrl = this._relayUrls.get(connectTabId);
-		if (!relayUrl) throw new Error("Pending client connection closed");
+		if (!relayUrl) throw new Error("待处理的客户端连接已关闭");
 		this._relayUrls.delete(connectTabId);
 		this._registry.unreserve(connectTabId);
 		const channel = await Channel.open(relayUrl).catch((error) => {
@@ -557,7 +557,7 @@ var ConnectionBroker = class {
 			const tabs = await this._picker.apply(selection, session, connectTabId);
 			if (channel.closed) {
 				await this._registry.releaseAll(session);
-				throw new Error("Client disconnected");
+				throw new Error("客户端已断开连接");
 			}
 			session.didInitialize();
 			session.closesTabs = options.closeTabsOnDisconnect;
@@ -571,7 +571,21 @@ var ConnectionBroker = class {
 		const session = this._sessions.get(sessionId);
 		if (!session) return;
 		session.closesTabs = false;
-		session.close("User disconnected");
+		session.close("用户已断开连接");
+	}
+	popupOwnership(tabId) {
+		const session = tabId === void 0 ? void 0 : this._registry.ownerOf(tabId);
+		return {
+			controlled: Boolean(session),
+			connectedClients: this._sessions.size,
+			clientName: session?.options.clientName
+		};
+	}
+	async excludeTab(tabId) {
+		if (!this._registry.ownerOf(tabId)) return false;
+		await this._registry.release(tabId);
+		await this._groups.ungroup(tabId);
+		return true;
 	}
 	status() {
 		return [...this._sessions].map(([id, session]) => ({
@@ -668,7 +682,7 @@ var TabGroupManager = class {
 		const options = session.options.tabGroup;
 		if (!options) return;
 		const color = options.color ?? this._firstFreeColor();
-		if (!CLIENT_COLORS.includes(color)) throw new Error(`Unsupported tab group color "${color}". Use one of: ${CLIENT_COLORS.join(", ")}.`);
+		if (!CLIENT_COLORS.includes(color)) throw new Error(`不支持的标签组颜色“${color}”。请使用以下值之一：${CLIENT_COLORS.join(", ")}。`);
 		this._groups.set(session, new ClientTabGroup(options.title, `Playwright · ${session.options.clientName}`, color));
 	}
 	async adopt(groupId, session) {
@@ -790,7 +804,7 @@ var OwnedTab = class {
 		await chrome.debugger.attach({ tabId: this.tabId }, requiredVersion);
 		if (this._disposed) {
 			await this._detachDebugger();
-			throw new Error(`Tab ${this.tabId} is not owned by this client`);
+			throw new Error(`标签页 ${this.tabId} 不属于此客户端`);
 		}
 		this._setAttached(true);
 	}
@@ -861,7 +875,7 @@ function showBadge(tabId, attached) {
 		}),
 		chrome.action.setTitle({
 			tabId,
-			title: "Connected to Playwright client"
+			title: "已连接到 Playwright 客户端"
 		})
 	] : [chrome.action.setBadgeText({
 		tabId,
@@ -919,7 +933,7 @@ var TabPicker = class {
 		if (selection.groupId !== void 0) {
 			const { groups } = await this.candidates();
 			const group = groups.find((group) => group.id === selection.groupId);
-			if (!group) throw new Error("This tab group is already connected to another client");
+			if (!group) throw new Error("该标签组已连接到其他客户端");
 			await this._groups.adopt(group.id, session);
 			return group.tabs;
 		}
@@ -934,7 +948,7 @@ async function navigateToBlankPage(tabId) {
 			if (updatedTabId === tabId && tab.url === BLANK_URL && tab.status === "complete") resolve(tab);
 		});
 		listeners.add(chrome.tabs.onRemoved, (removedTabId) => {
-			if (removedTabId === tabId) reject(/* @__PURE__ */ new Error("User closed the connect page"));
+			if (removedTabId === tabId) reject(/* @__PURE__ */ new Error("用户关闭了连接页面"));
 		});
 	});
 	navigated.catch(() => {});
@@ -1007,8 +1021,8 @@ var TabRegistry = class {
 		const tabId = tab.id;
 		const owner = this.ownerOf(tabId);
 		if (owner === session) return;
-		if (owner) throw new Error("This tab is already connected to another client");
-		if (this._reservedTabIds.has(tabId)) throw new Error("This tab is a connect page");
+		if (owner) throw new Error("该标签页已连接到其他客户端");
+		if (this._reservedTabIds.has(tabId)) throw new Error("该标签页是连接页面");
 		const ownedTab = new OwnedTab(tab, session, options.announce);
 		this._tabs.set(tabId, ownedTab);
 		ownedTab.announce(tab);
@@ -1042,6 +1056,23 @@ var TabRegistry = class {
 	}
 };
 //#endregion
+//#region src/settings.ts
+/**
+* Persistent settings for the DSH Chrome Bridge extension.
+*
+* Missing values keep the original behavior, so upgrading an existing
+* installation does not change how updates are applied until the user
+* explicitly turns an option off in the popup.
+*/
+var AUTO_RELOAD_SETTING_KEY = "dsh-chrome-bridge-auto-reload";
+async function getBridgeSettings() {
+	return { autoReloadOnUpdate: (await chrome.storage.local.get(AUTO_RELOAD_SETTING_KEY).catch(() => ({})))[AUTO_RELOAD_SETTING_KEY] !== false };
+}
+async function setAutoReloadOnUpdate(enabled) {
+	await chrome.storage.local.set({ [AUTO_RELOAD_SETTING_KEY]: enabled });
+	return { autoReloadOnUpdate: enabled };
+}
+//#endregion
 //#region src/background.ts
 /**
 * Copyright (c) Microsoft Corporation.
@@ -1065,6 +1096,26 @@ var TabRegistry = class {
 var UPDATE_ALARM = "dsh-chrome-bridge-update-check";
 var RELOAD_MARKER_KEY = "dsh-chrome-bridge-reload-marker";
 var RELOAD_RETRY_MS = 600 * 1e3;
+function validTabId(value) {
+	return typeof value === "number" && Number.isInteger(value) && value > 0 ? value : void 0;
+}
+function requireTabId(value) {
+	const tabId = validTabId(value);
+	if (tabId === void 0) throw new Error("无效的标签页标识。");
+	return tabId;
+}
+function isReloadableUrl(url) {
+	if (!url) return false;
+	try {
+		return [
+			"http:",
+			"https:",
+			"file:"
+		].includes(new URL(url).protocol);
+	} catch {
+		return false;
+	}
+}
 var Extension = class {
 	_broker;
 	_picker;
@@ -1084,7 +1135,6 @@ var Extension = class {
 			this._maybeScheduleReload();
 		};
 		chrome.runtime.onMessage.addListener(this._onMessage.bind(this));
-		chrome.action.onClicked.addListener(() => void this._showManagePage());
 		chrome.runtime.onInstalled.addListener(() => {
 			this._scheduleUpdateCheck();
 			this._checkForUpdate();
@@ -1118,8 +1168,47 @@ var Extension = class {
 		await chrome.action.setBadgeText({ text }).catch(() => {});
 		if (text) {
 			await chrome.action.setBadgeBackgroundColor({ color: "#2563eb" }).catch(() => {});
-			await chrome.action.setTitle({ title: "DSH Chrome Bridge - update staged; reloads automatically when no client is connected" }).catch(() => {});
-		} else await chrome.action.setTitle({ title: "DSH Chrome Bridge" }).catch(() => {});
+			const settings = await getBridgeSettings();
+			const suffix = text === "!" ? "自动重载被安全保护暂时拦截，请打开扩展管理页重新加载" : settings.autoReloadOnUpdate ? "没有客户端连接时将自动重新加载" : "自动重载已关闭，可在弹窗中开启";
+			await chrome.action.setTitle({ title: `DSH Chrome 桥接器 - 更新已暂存；${suffix}` }).catch(() => {});
+		} else await chrome.action.setTitle({ title: "DSH Chrome 桥接器" }).catch(() => {});
+	}
+	async _popupState(tabId) {
+		const ownership = this._broker.popupOwnership(tabId);
+		if (tabId === void 0) return {
+			...ownership,
+			controlled: false,
+			tabFound: false,
+			tabTitle: "",
+			reloadable: false
+		};
+		const tab = await chrome.tabs.get(tabId).catch(() => void 0);
+		if (!tab) return {
+			controlled: false,
+			connectedClients: ownership.connectedClients,
+			tabFound: false,
+			tabTitle: "",
+			reloadable: false
+		};
+		const group = ownership.controlled && tab.groupId !== void 0 && tab.groupId !== -1 ? await chrome.tabGroups.get(tab.groupId).catch(() => void 0) : void 0;
+		return {
+			...ownership,
+			tabFound: true,
+			tabTitle: tab.title ?? "",
+			reloadable: isReloadableUrl(tab.url),
+			groupTitle: group?.title || void 0
+		};
+	}
+	async _hardReloadTab(tabId) {
+		const tab = await chrome.tabs.get(tabId).catch(() => void 0);
+		if (!tab) throw new Error("找不到当前标签页，无法强制刷新。");
+		if (!isReloadableUrl(tab.url)) throw new Error("当前页面类型不支持强制刷新；该操作仅适用于普通网页和本地文件。");
+		try {
+			await chrome.tabs.reload(tabId, { bypassCache: true });
+		} catch (error) {
+			console.warn("DSH Chrome 桥接器：强制刷新失败", error);
+			throw new Error("强制刷新失败，请稍后重试。");
+		}
 	}
 	/**
 	* Compare the embedded build id with the on-disk build published by Git sync.
@@ -1133,7 +1222,7 @@ var Extension = class {
 			if (!response.ok) return;
 			const info = await response.json();
 			const buildId = typeof info.buildId === "string" ? info.buildId : void 0;
-			if (!buildId || buildId === "0.8.0+12bbaeea7e3b") {
+			if (!buildId || buildId === "0.8.0+d0a97e6103d7") {
 				this._updateStaged = false;
 				this._pendingBuildId = void 0;
 				await chrome.storage.local.remove(RELOAD_MARKER_KEY).catch(() => {});
@@ -1142,19 +1231,24 @@ var Extension = class {
 			}
 			this._updateStaged = true;
 			this._pendingBuildId = buildId;
-			if (this._broker.hasActiveActivity()) {
-				await this._setBadge("UPD");
+			const settings = await getBridgeSettings();
+			if (this._broker.hasActiveActivity() || !settings.autoReloadOnUpdate) {
+				await this._setBadge("更新");
 				return;
 			}
 			await this._applyStagedUpdate();
 		} catch (error) {
-			console.warn("DSH Chrome Bridge: update check failed", error);
+			console.warn("DSH Chrome 桥接器：更新检查失败", error);
 		} finally {
 			this._checkingUpdate = false;
 		}
 	}
-	_maybeScheduleReload() {
+	async _maybeScheduleReload() {
 		if (!this._updateStaged || this._reloadScheduled || this._broker.hasActiveActivity()) return;
+		if (!(await getBridgeSettings()).autoReloadOnUpdate) {
+			if (this._updateStaged) await this._setBadge("更新");
+			return;
+		}
 		this._reloadScheduled = true;
 		setTimeout(() => {
 			this._reloadScheduled = false;
@@ -1164,6 +1258,10 @@ var Extension = class {
 	async _applyStagedUpdate() {
 		const buildId = this._pendingBuildId;
 		if (!buildId || !this._updateStaged || this._broker.hasActiveActivity()) return;
+		if (!(await getBridgeSettings()).autoReloadOnUpdate) {
+			await this._setBadge("更新");
+			return;
+		}
 		const marker = (await chrome.storage.local.get(RELOAD_MARKER_KEY).catch(() => ({})))[RELOAD_MARKER_KEY];
 		if (marker?.buildId === buildId && Date.now() - (marker.at ?? 0) < RELOAD_RETRY_MS) {
 			await this._setBadge("!");
@@ -1194,6 +1292,31 @@ var Extension = class {
 			case "connect": return await this._broker.connect(senderTabId, message.options, message.selection);
 			case "getStatus": return { sessions: this._broker.status() };
 			case "disconnect": return this._broker.disconnect(message.sessionId);
+			case "getPopupState": {
+				const settings = await getBridgeSettings();
+				return {
+					popup: await this._popupState(validTabId(message.tabId)),
+					autoReloadOnUpdate: settings.autoReloadOnUpdate,
+					version: "0.8.0",
+					buildId: "0.8.0+d0a97e6103d7"
+				};
+			}
+			case "setAutoReload": {
+				if (typeof message.enabled !== "boolean") throw new Error("自动重载设置无效。");
+				const settings = await setAutoReloadOnUpdate(message.enabled);
+				if (this._updateStaged) if (settings.autoReloadOnUpdate && !this._broker.hasActiveActivity()) setTimeout(() => {
+					this._applyStagedUpdate();
+				}, 50);
+				else await this._setBadge("更新");
+				return { autoReloadOnUpdate: settings.autoReloadOnUpdate };
+			}
+			case "excludeTab": return { excluded: await this._broker.excludeTab(requireTabId(message.tabId)) };
+			case "hardReloadTab":
+				await this._hardReloadTab(requireTabId(message.tabId));
+				return { reloaded: true };
+			case "openManage":
+				await this._showManagePage();
+				return;
 			case "keepalive": return;
 		}
 	}

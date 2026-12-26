@@ -118,7 +118,7 @@ export class ProtocolV2Channel implements ClientChannel {
         return;
       }
     }
-    throw new Error(`Unknown method: ${method}`);
+    throw new Error(`未知方法：${method}`);
   }
 
   private _handleCdpEvent(method: string, params: any, sessionId: string | undefined): void {
@@ -170,7 +170,7 @@ export class ProtocolV2Channel implements ClientChannel {
     const onlyTabId = target?.tabId !== undefined && target.targetId === undefined && target.extensionId === undefined;
     const tab = onlyTabId ? this._tabs.get(target.tabId!) : undefined;
     if (!tab)
-      throw new Error(`Tab ${target?.tabId} is not owned by this client`);
+      throw new Error(`标签页 ${target?.tabId} 不属于此客户端`);
     return tab;
   }
 

@@ -48,7 +48,7 @@ async function loadMcpClient() {
       candidates.push(path.join(path.dirname(process.execPath), 'resources', 'app.asar', ...rel));
       const entry = candidates.find(candidate => fs.existsSync(candidate));
       if (!entry)
-        throw new Error(`dsh-mcp-client not found in the running DSH installation; tried: ${candidates.join(' | ')}`);
+        throw new Error(`在正在运行的 DSH 安装中未找到 dsh-mcp-client；已尝试：${candidates.join(' | ')}`);
       diag(`resolved @deepseek-ai/dsh-mcp-client -> ${entry}`);
       return await import(pathToFileURL(entry).href);
     })();
@@ -60,7 +60,7 @@ function readInstall() {
   try {
     return JSON.parse(fs.readFileSync(path.join(root, 'state', 'install.json'), 'utf8'));
   } catch (error) {
-    throw new Error(`cannot read state/install.json: ${error.message}`);
+    throw new Error(`无法读取 state/install.json：${error.message}`);
   }
 }
 

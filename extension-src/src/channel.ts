@@ -39,12 +39,12 @@ export class Channel implements ClientChannel {
     try {
       await new Promise<void>((resolve, reject) => {
         ws.onopen = () => resolve();
-        ws.onerror = () => reject(new Error('WebSocket error'));
-        timer = setTimeout(() => reject(new Error('Connection timeout')), OPEN_TIMEOUT_MS);
+        ws.onerror = () => reject(new Error('WebSocket 错误'));
+        timer = setTimeout(() => reject(new Error('连接超时')), OPEN_TIMEOUT_MS);
       });
     } catch (error: any) {
       ws.close();
-      throw new Error(`Failed to connect to MCP relay: ${error.message}`);
+      throw new Error(`无法连接到 MCP 中继：${error.message}`);
     } finally {
       clearTimeout(timer);
     }
@@ -78,7 +78,7 @@ export class Channel implements ClientChannel {
       message = JSON.parse(data);
     } catch (error: any) {
       // An error response needs the id of the command, which is not known.
-      this.close(`Error parsing message: ${error.message}`);
+      this.close(`解析消息出错：${error.message}`);
       return;
     }
     this.onMessage?.(message);

@@ -1,4 +1,4 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 <#
 .SYNOPSIS
     Read-only status/diagnostics for DSH Chrome Bridge.
@@ -116,25 +116,64 @@ if ($Json) {
     exit 0
 }
 
-Write-Host 'DSH Chrome Bridge status'
-Write-Host ("  ready on disk : {0}" -f $status.readyOnDisk)
-Write-Host ("  version/build : {0} / {1}" -f $status.version, $status.buildId)
-Write-Host ("  pairing       : {0} (token not displayed)" -f $status.pairing)
-Write-Host ("  extension     : {0} [built={1}]" -f $status.extensionPath, $status.extensionBuilt)
-Write-Host ("  runtime       : {0} [present={1}]" -f $status.runtimeCli, $status.runtimePresent)
-Write-Host ("  dsh bundle    : {0} [present={1}]" -f $status.bundlePath, $status.bundlePresent)
-Write-Host ("  chrome profile: {0}" -f $status.chromeProfileDirectory)
-Write-Host ("  global dsh rule: {0} ({1})" -f $ruleStatus, $agentsRuleFile)
-Write-Host ("  git           : branch={0} commit={1} dirty={2}" -f $gitInfo.branch, $gitInfo.commit, $gitInfo.dirty)
-Write-Host ("  remotes       : {0}" -f ($gitInfo.remotes -join ', '))
-Write-Host ("  sync task     : {0} [registered={1}]" -f $taskName, $taskRegistered)
-$expectedSchedule = @($scheduleState.expectedTimes) -join ', '
-$actualSchedule = if (@($scheduleState.actual).Count -gt 0) { @($scheduleState.actual) -join '; ' } else { 'none' }
-Write-Host ("  sync schedule : daily at {0} (local), actual: {1} [state={2}]" -f $expectedSchedule, $actualSchedule, $scheduleState.state)
-if ($syncStatus) {
-    Write-Host ("  last sync     : {0} ok={1} pushed={2} error={3}" -f $syncStatus.timestamp, $syncStatus.ok, ($syncStatus.pushed -join ','), $syncStatus.error)
-} else {
-    Write-Host '  last sync     : no sync-status.json yet'
+function Format-YesNo {
+    param($Value)
+    if ($Value) { return '是' }
+    return '否'
 }
-Write-Host 'Note: Chrome extension load state and live DSH connections are verified by the agent through Chrome/DSH, not by this script.'
+
+function Format-StateLabel {
+    param([string]$Value, [hashtable]$Labels)
+    if ($Labels.ContainsKey($Value)) { return $Labels[$Value] }
+    return $Value
+}
+
+$pairingLabels = @{
+    valid = '有效'
+    invalid = '无效'
+    missing = '缺失'
+}
+$ruleLabels = @{
+    current = '最新'
+    outdated = '已过期'
+    missing = '缺失'
+    'invalid-markers' = '标记不完整'
+    'no-global-agents' = '未找到全局规则文件'
+    unknown = '未知'
+}
+$scheduleLabels = @{
+    current = '符合预期'
+    drifted = '已偏离'
+    disabled = '已禁用'
+    missing = '未注册'
+}
+
+$pairingText = Format-StateLabel -Value $status.pairing -Labels $pairingLabels
+$ruleText = Format-StateLabel -Value $ruleStatus -Labels $ruleLabels
+$scheduleStateText = Format-StateLabel -Value ([string]$scheduleState.state) -Labels $scheduleLabels
+$expectedSchedule = @($scheduleState.expectedTimes) -join '、'
+$actualSchedule = if (@($scheduleState.actual).Count -gt 0) { @($scheduleState.actual) -join '；' } else { '无' }
+$remoteText = if (@($gitInfo.remotes).Count -gt 0) { @($gitInfo.remotes) -join '、' } else { '无' }
+
+Write-Host 'DSH Chrome 桥接器状态'
+Write-Host ("  磁盘就绪        : {0}" -f (Format-YesNo $status.readyOnDisk))
+Write-Host ("  版本/构建       : {0} / {1}" -f $status.version, $status.buildId)
+Write-Host ("  配对状态        : {0}（不显示令牌）" -f $pairingText)
+Write-Host ("  扩展程序        : {0} [已构建={1}]" -f $status.extensionPath, (Format-YesNo $status.extensionBuilt))
+Write-Host ("  运行时          : {0} [存在={1}]" -f $status.runtimeCli, (Format-YesNo $status.runtimePresent))
+Write-Host ("  DSH 插件包      : {0} [存在={1}]" -f $status.bundlePath, (Format-YesNo $status.bundlePresent))
+Write-Host ("  Chrome 配置目录 : {0}" -f $status.chromeProfileDirectory)
+Write-Host ("  全局 DSH 规则   : {0}（{1}）" -f $ruleText, $agentsRuleFile)
+Write-Host ("  Git             : 分支={0}，提交={1}，工作区有改动={2}" -f $gitInfo.branch, $gitInfo.commit, (Format-YesNo $gitInfo.dirty))
+Write-Host ("  远端            : {0}" -f $remoteText)
+Write-Host ("  同步任务        : {0} [已注册={1}]" -f $taskName, (Format-YesNo $taskRegistered))
+Write-Host ("  同步计划        : 每日 {0}（本地时间），实际：{1} [状态={2}]" -f $expectedSchedule, $actualSchedule, $scheduleStateText)
+if ($syncStatus) {
+    $pushedText = if (@($syncStatus.pushed).Count -gt 0) { @($syncStatus.pushed) -join '、' } else { '无' }
+    $errorText = if ($syncStatus.error) { [string]$syncStatus.error } else { '无' }
+    Write-Host ("  上次同步        : {0}，结果={1}，已推送={2}，错误={3}" -f $syncStatus.timestamp, (Format-YesNo $syncStatus.ok), $pushedText, $errorText)
+} else {
+    Write-Host '  上次同步        : 尚无 sync-status.json'
+}
+Write-Host '说明：Chrome 扩展程序加载状态与实时 DSH 连接由代理通过 Chrome/DSH 验证，本脚本不检查这些状态。'
 exit 0

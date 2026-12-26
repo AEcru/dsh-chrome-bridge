@@ -33,7 +33,7 @@ const params = new URLSearchParams(window.location.search);
 const options = sessionOptions();
 
 function sessionOptions(): SessionOptions {
-  let clientName = 'unknown';
+  let clientName = '未知客户端';
   try {
     clientName = JSON.parse(params.get('client') || '{}').name || clientName;
   } catch {
@@ -53,13 +53,13 @@ function sessionOptions(): SessionOptions {
 
 function relayUrlError(relayUrl: string | null): string | undefined {
   if (!relayUrl)
-    return 'Missing mcpRelayUrl parameter in URL.';
+    return 'URL 中缺少 mcpRelayUrl 参数。';
   try {
     const host = new URL(relayUrl).hostname;
     if (host !== '127.0.0.1' && host !== '[::1]')
-      return `Playwright extension only allows loopback connections (127.0.0.1 or [::1]). Received host: ${host}`;
+      return `Playwright 扩展仅允许回环地址连接（127.0.0.1 或 [::1]）。收到的主机地址：${host}`;
   } catch (e) {
-    return `Invalid mcpRelayUrl parameter in URL: ${relayUrl}. ${e}`;
+    return `URL 中的 mcpRelayUrl 参数无效：${relayUrl}。${e}`;
   }
 }
 
@@ -72,7 +72,7 @@ function protocolVersionError(): Status | undefined {
   if (options.protocolVersion > Math.max(...SUPPORTED_PROTOCOL_VERSIONS))
     return { type: 'error', versionMismatch: { extensionVersion: chrome.runtime.getManifest().version } };
   if (options.protocolVersion < Math.min(...SUPPORTED_PROTOCOL_VERSIONS))
-    return { type: 'error', message: 'The client uses an unsupported protocol version. Update Playwright MCP or CLI to the latest version.' };
+    return { type: 'error', message: '客户端使用的协议版本不受支持。请将 Playwright MCP 或 CLI 更新到最新版本。' };
 }
 
 const ConnectApp: React.FC = () => {
@@ -84,9 +84,9 @@ const ConnectApp: React.FC = () => {
     setCandidates(null);
     const response = await chrome.runtime.sendMessage<PageMessage>({ type: 'connect', options, selection }).catch(e => ({ error: String(e) }));
     if (response?.success)
-      setStatus({ type: 'connected', message: `"${options.clientName}" connected.` });
+      setStatus({ type: 'connected', message: `“${options.clientName}”已连接。` });
     else
-      setStatus({ type: 'error', message: response?.error || `"${options.clientName}" failed to connect.` });
+      setStatus({ type: 'error', message: response?.error || `“${options.clientName}”连接失败。` });
   }, []);
 
   useEffect(() => {
@@ -102,7 +102,7 @@ const ConnectApp: React.FC = () => {
         setStatus(versionError);
         return;
       }
-      setStatus({ type: 'connecting', message: `"${options.clientName}" is trying to connect to the Playwright Extension.` });
+      setStatus({ type: 'connecting', message: `“${options.clientName}”正在尝试连接到 Playwright 扩展。` });
       await chrome.runtime.sendMessage<PageMessage>({ type: 'connectionRequested', mcpRelayUrl: relayUrl! });
 
       const token = params.get('token');
@@ -119,8 +119,8 @@ const ConnectApp: React.FC = () => {
         setStatus({
           type: 'error',
           message: auth.source === 'dsh-pairing'
-            ? 'DSH pairing token mismatch. Run tools/install.ps1 again or reload the unpacked extension.'
-            : 'Invalid token provided.',
+            ? 'DSH 配对令牌不匹配。请重新运行 tools/install.ps1，或重新加载未打包的扩展程序。'
+            : '提供的令牌无效。',
         });
         return;
       }
@@ -149,7 +149,7 @@ const ConnectApp: React.FC = () => {
   return (
     <div className='page'>
       <PageHeader>
-        <a className='page-header-link' href='manage.html' target='_blank' rel='noreferrer'>Manage clients</a>
+        <a className='page-header-link' href='manage.html' target='_blank' rel='noreferrer'>管理客户端</a>
       </PageHeader>
       <div className='card'>
         {status && <StatusBanner status={status} />}
@@ -159,21 +159,20 @@ const ConnectApp: React.FC = () => {
             <div className='warning-banner'>
               {icons.alert()}
               <div>
-                Allowing this connection exposes the entire browser to the client,
-                including any signed-in sessions, cookies, and content in other tabs and windows.
-                Once approved, the client may also be able to reconnect later without showing this dialog again,
-                unless you rotate the token on the <a href='manage.html' target='_blank' rel='noreferrer'>Manage clients</a> page and then restart the browser.
+                允许此连接会将整个浏览器暴露给客户端，包括任何已登录的会话、Cookie，以及其他标签页和窗口中的内容。
+                批准后，除非你在<a href='manage.html' target='_blank' rel='noreferrer'>管理客户端</a>页面轮换令牌并重启浏览器，
+                否则客户端之后可能无需再次显示此对话框即可重新连接。
               </div>
             </div>
 
             {candidates && <>
               <div className='muted'>
-                Select one tab group or some tabs for the client.
-                {options.tabGroup && <> You can drag more tabs into the tab group of the client later.</>}
+                为此客户端选择一个标签组或若干标签页。
+                {options.tabGroup && <> 稍后你可以将更多标签页拖入该客户端的标签组。</>}
               </div>
               {candidates.groups.length > 0 && (
                 <div>
-                  <h2 className='list-title'>Tab groups</h2>
+                  <h2 className='list-title'>标签组</h2>
                   <div className='list'>
                     {candidates.groups.map(group => (
                       <GroupItem
@@ -188,7 +187,7 @@ const ConnectApp: React.FC = () => {
               )}
               {candidates.tabs.length > 0 && (
                 <div>
-                  <h2 className='list-title'>Tabs</h2>
+                  <h2 className='list-title'>标签页</h2>
                   <div className='list'>
                     {candidates.tabs.map(tab => (
                       <TabItem
@@ -208,7 +207,7 @@ const ConnectApp: React.FC = () => {
         {candidates && (
           <div className='card-footer'>
             <div className='muted'>{selectionSummary(selection)}</div>
-            <Button variant='primary' onClick={() => connect(selection)}>Allow</Button>
+            <Button variant='primary' onClick={() => connect(selection)}>允许</Button>
           </div>
         )}
       </div>
@@ -218,11 +217,11 @@ const ConnectApp: React.FC = () => {
 
 function selectionSummary(selection: Selection): string {
   if (selection.groupId !== undefined)
-    return '1 tab group selected.';
+    return '已选择 1 个标签组。';
   const count = selection.tabIds?.length ?? 0;
   if (count)
-    return count === 1 ? '1 tab selected.' : `${count} tabs selected.`;
-  return 'Nothing selected. The client gets a new blank tab.';
+    return count === 1 ? '已选择 1 个标签页。' : `已选择 ${count} 个标签页。`;
+  return '未选择任何内容。客户端将获得一个新的空白标签页。';
 }
 
 // The colors that Chrome uses for tab groups.
@@ -242,8 +241,8 @@ const GroupItem: React.FC<{ group: CandidateGroup, checked: boolean, onClick: ()
   return (
     <ListItem
       icon={<span className='tab-favicon group-dot' style={{ backgroundColor: GROUP_COLORS[group.color] }} />}
-      title={group.title || 'Unnamed group'}
-      subtitle={`Tab group, ${group.tabs.length === 1 ? '1 tab' : `${group.tabs.length} tabs`}`}
+      title={group.title || '未命名标签组'}
+      subtitle={`标签组，${group.tabs.length === 1 ? '1 个标签页' : `${group.tabs.length} 个标签页`}`}
       checked={checked}
       onClick={onClick}
     />
@@ -253,8 +252,8 @@ const GroupItem: React.FC<{ group: CandidateGroup, checked: boolean, onClick: ()
 const VersionMismatchError: React.FC<{ extensionVersion: string }> = ({ extensionVersion }) => {
   return (
     <div>
-      The DSH client requires a newer extension build (loaded version: {extensionVersion}).{' '}
-      Run <code>tools/sync.ps1</code> from the DSH Chrome Bridge repository, or reload the unpacked extension after pulling the latest build.
+      DSH 客户端需要更新版本的扩展构建（当前已加载版本：{extensionVersion}）。{' '}
+      请从 DSH Chrome 桥接器仓库运行 <code>tools/sync.ps1</code>，或在拉取最新构建后重新加载未打包的扩展程序。
     </div>
   );
 };
