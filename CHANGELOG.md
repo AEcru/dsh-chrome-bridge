@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Automatic tab-group cleanup: idle release is enabled by default (1 minute, configurable with `-IdleDisposeMinutes`, 0 disables). When a DSH session ends, becomes idle, or the extension service worker restarts, the bridge now removes the session's Chrome tab group instead of leaving grey orphan groups: tabs are ungrouped first (so Chrome does not keep a saved group), bridge-created tabs are then closed, and user-adopted tabs stay open as normal tabs. Manual “断开连接” also removes the group while keeping all tabs open.
 - Scheduled sync cadence changed from every 5 minutes to twice daily at 08:00 and 20:00 local time; manual `tools/sync.ps1` runs remain available at any time. `tools/sync-task.ps1` is now the shared schedule definition and task helper for `install.ps1`, `sync.ps1` and `status.ps1`; an already-registered enabled task is reconciled automatically on the next sync run after a machine pulls this version, so existing machines adopt the new cadence without reinstalling. Missing or disabled tasks are left alone.
 
 ## 0.8.0 — DSH Chrome Bridge

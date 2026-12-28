@@ -35,6 +35,7 @@ export class ConnectionBroker {
   private _relayUrls = new Map<number, string>();
   private _sessions = new Map<number, ClientSession>();
   private _lastSessionId = 0;
+  private _pendingCleanups = 0;
   private _keepaliveTimer: ReturnType<typeof setInterval> | undefined;
   /** Optional listener for DSH Chrome Bridge update staging. */
   onActivityChanged?: () => void;
@@ -80,30 +81,30 @@ export class ConnectionBroker {
     });
     // A version 3 client speaks CDP. For a version 2 client, a layer changes its chrome.* protocol into CDP.
     const session = new ClientSession(options.protocolVersion === 2 ? new ProtocolV2Channel(channel) : channel, this._registry, options);
+    session.closesTabs = options.closeTabsOnDisconnect;
     const sessionId = ++this._lastSessionId;
     this._sessions.set(sessionId, session);
     this._didChangeActivity();
     session.onClose = () => {
       this._sessions.delete(sessionId);
+      this._pendingCleanups++;
       this._didChangeActivity();
-      const tabIds = session.closesTabs ? this._registry.tabIdsOf(session) : [];
-      void this._registry.releaseAll(session);
-      void this._groups.orphan(session);
-      for (const tabId of tabIds)
-        void chrome.tabs.remove(tabId).catch(() => {});
+      void this._cleanupClosedSession(session)
+        .catch(error => console.warn('DSH Chrome 桥接器：会话清理失败', error))
+        .finally(() => {
+          this._pendingCleanups--;
+          this._didChangeActivity();
+        });
     };
 
     try {
       this._groups.register(session);
       const tabs = await this._picker.apply(selection, session, connectTabId);
       // The client can disconnect before it gets its tabs. The close handler then found no tabs to release.
-      if (channel.closed) {
-        await this._registry.releaseAll(session);
+      if (channel.closed)
         throw new Error('客户端已断开连接');
-      }
       session.didInitialize();
       // A connection that fails leaves the tabs that the user picked.
-      session.closesTabs = options.closeTabsOnDisconnect;
       await this._show(tabs, connectTabId, options.background);
     } catch (error: any) {
       session.close(error.message);
@@ -115,8 +116,9 @@ export class ConnectionBroker {
     const session = this._sessions.get(sessionId);
     if (!session)
       return;
-    // The user ends the session, so the tabs stay.
+    // The user ends the session explicitly: tabs stay open, but the group is removed.
     session.closesTabs = false;
+    session.preserveTabsOnClose = true;
     session.close('用户已断开连接');
   }
 
@@ -149,7 +151,7 @@ export class ConnectionBroker {
 
   /** Whether a client session or pending relay connection exists. */
   hasActiveActivity(): boolean {
-    return this._sessions.size > 0 || this._relayUrls.size > 0;
+    return this._sessions.size > 0 || this._relayUrls.size > 0 || this._pendingCleanups > 0;
   }
 
   private _didChangeActivity(): void {
@@ -174,5 +176,28 @@ export class ConnectionBroker {
     }
     if (!tabs.some(tab => tab.id === connectTabId))
       await chrome.tabs.remove(connectTabId).catch(() => {});
+  }
+
+  private async _cleanupClosedSession(session: ClientSession): Promise<void> {
+    const ownedTabs = this._registry.ownedTabsOf(session);
+    const closeTabIds = session.closesTabs
+      ? ownedTabs.map(tab => tab.tabId)
+      : session.preserveTabsOnClose
+        ? []
+        : ownedTabs.filter(tab => tab.createdByClient).map(tab => tab.tabId);
+
+    let groupRemoved = false;
+    try {
+      await this._groups.cleanup(session);
+      groupRemoved = true;
+    } catch (error) {
+      console.warn('DSH Chrome 桥接器：清理标签组失败', error);
+    }
+    await this._registry.releaseAll(session);
+    // Close bridge-created tabs only after they have left the group, so Chrome
+    // does not keep the removed group as a saved tab group.
+    if (groupRemoved) {
+      await Promise.all(closeTabIds.map(tabId => chrome.tabs.remove(tabId).catch(() => {})));
+    }
   }
 }

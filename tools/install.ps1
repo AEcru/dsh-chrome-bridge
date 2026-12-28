@@ -27,7 +27,7 @@ param(
     [switch]$NoSyncTask,
     [switch]$Quiet,
     [ValidateRange(0, 1440)]
-    [int]$IdleDisposeMinutes = 0,
+    [int]$IdleDisposeMinutes = 1,
     [string]$ChromeProfileDirectory = 'Default'
 )
 

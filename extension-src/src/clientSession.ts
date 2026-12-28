@@ -54,6 +54,8 @@ export class ClientSession {
 
   // True when the tabs of the session close with it.
   closesTabs = false;
+  // True when the user explicitly disconnected this client; leave all tabs open.
+  preserveTabsOnClose = false;
 
   onClose?: () => void;
 
@@ -157,7 +159,7 @@ export class ClientSession {
     if (this._channel.closed)
       throw new Error('客户端已断开连接');
     // The response announces the tab to the client.
-    this._registry.claim(tab, this, { announce: false });
+    this._registry.claim(tab, this, { announce: false, createdByClient: true });
     this._attachableTabIds.add(tab.id!);
     const target = await this._attach(tab.id!);
     return { targetId: target.targetInfo.targetId };

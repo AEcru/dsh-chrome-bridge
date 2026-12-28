@@ -20,9 +20,8 @@ import type { ClientSession } from './clientSession';
 import type { TabRegistry } from './tabRegistry';
 import type { GroupColor } from './types';
 
-// Green first, so a lone client keeps the familiar look. Grey marks a group that its client left.
+// Green first, so a lone client keeps the familiar look.
 const CLIENT_COLORS: GroupColor[] = ['green', 'blue', 'purple', 'orange', 'pink', 'cyan', 'yellow', 'red'];
-const ORPHAN_COLOR: GroupColor = 'grey';
 const STORAGE_KEY = 'clientGroups';
 
 type RecordedGroup = { groupId: number, closeTabs: boolean };
@@ -72,7 +71,7 @@ export class TabGroupManager {
 
   constructor(registry: TabRegistry, listeners: ChromeListeners) {
     this._registry = registry;
-    this.ready = this._orphanGroupsOfPreviousServiceWorker();
+    this.ready = this._cleanupGroupsOfPreviousServiceWorker();
     this._registry.onTabClaimed = (tab, session) => void this._moveIntoGroup(tab, session);
     listeners.add(chrome.tabs.onUpdated, (tabId, changeInfo, tab) => {
       if (changeInfo.groupId !== undefined)
@@ -99,12 +98,12 @@ export class TabGroupManager {
     await this._recordClientGroups();
   }
 
-  async orphan(session: ClientSession): Promise<void> {
-    const groupId = this._groups.get(session)?.groupId;
+  async cleanup(session: ClientSession): Promise<void> {
+    const group = this._groups.get(session);
     this._groups.delete(session);
-    if (groupId === undefined)
+    if (!group || group.groupId === undefined)
       return;
-    await markOrphan(groupId);
+    await ungroupTabsOfGroup(group.groupId);
     await this._recordClientGroups();
   }
 
@@ -185,22 +184,31 @@ export class TabGroupManager {
     await chrome.storage.session.set({ [STORAGE_KEY]: groups });
   }
 
-  // A new service worker has no sessions, so the client groups it finds have no client.
-  private async _orphanGroupsOfPreviousServiceWorker(): Promise<void> {
+  // A new service worker has no sessions, so remove the client groups it recorded
+  // rather than leaving grey groups behind.
+  private async _cleanupGroupsOfPreviousServiceWorker(): Promise<void> {
     const { [STORAGE_KEY]: groups = [] } = await chrome.storage.session.get(STORAGE_KEY);
-    await Promise.all((groups as RecordedGroup[]).map(group => group.closeTabs ? closeTabsOfGroup(group.groupId) : markOrphan(group.groupId)));
+    await Promise.all((groups as RecordedGroup[]).map(group => cleanupRecordedGroup(group)));
     await chrome.storage.session.remove(STORAGE_KEY);
   }
 }
 
-async function markOrphan(groupId: number): Promise<void> {
-  // The group can be gone already.
-  await changeGroups(() => chrome.tabGroups.update(groupId, { color: ORPHAN_COLOR })).catch(() => {});
+async function ungroupTabsOfGroup(groupId: number): Promise<number[]> {
+  const tabs = await chrome.tabs.query({ groupId });
+  const tabIds = tabs.map(tab => tab.id).filter((id): id is number => typeof id === 'number');
+  if (tabIds.length)
+    await changeGroups(() => chrome.tabs.ungroup(tabIds as [number, ...number[]]));
+  return tabIds;
 }
 
-async function closeTabsOfGroup(groupId: number): Promise<void> {
-  const tabs = await chrome.tabs.query({ groupId });
-  await Promise.all(tabs.map(tab => chrome.tabs.remove(tab.id!).catch(() => {})));
+async function cleanupRecordedGroup(group: RecordedGroup): Promise<void> {
+  try {
+    const tabIds = await ungroupTabsOfGroup(group.groupId);
+    if (group.closeTabs)
+      await Promise.all(tabIds.map(tabId => chrome.tabs.remove(tabId).catch(() => {})));
+  } catch (error) {
+    console.warn('DSH Chrome 桥接器：清理历史标签组失败', error);
+  }
 }
 
 let pendingGroupChanges: Promise<unknown> = Promise.resolve();

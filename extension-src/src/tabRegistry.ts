@@ -72,7 +72,11 @@ export class TabRegistry {
     return [...this._tabs.values()].filter(tab => tab.session === session).map(tab => tab.tabId);
   }
 
-  claim(tab: chrome.tabs.Tab, session: ClientSession, options: { announce: boolean } = { announce: true }): void {
+  ownedTabsOf(session: ClientSession): OwnedTab[] {
+    return [...this._tabs.values()].filter(tab => tab.session === session);
+  }
+
+  claim(tab: chrome.tabs.Tab, session: ClientSession, options: { announce?: boolean, createdByClient?: boolean } = {}): void {
     const tabId = tab.id!;
     const owner = this.ownerOf(tabId);
     if (owner === session)
@@ -81,7 +85,7 @@ export class TabRegistry {
       throw new Error('该标签页已连接到其他客户端');
     if (this._reservedTabIds.has(tabId))
       throw new Error('该标签页是连接页面');
-    const ownedTab = new OwnedTab(tab, session, options.announce);
+    const ownedTab = new OwnedTab(tab, session, options.announce ?? true, options.createdByClient ?? false);
     this._tabs.set(tabId, ownedTab);
     ownedTab.announce(tab);
     this.onTabClaimed?.(tab, session);

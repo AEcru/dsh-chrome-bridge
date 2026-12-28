@@ -42,7 +42,7 @@ DSH 应按本文「DSH 自动安装协议」执行；不需要用户手工复制
 - Chrome 147 缺少 `--open-in-background` 支持：DSH 某会话**首次**建立连接时，连接页可能短暂在前台打开并占用活动标签；自动连接无需点击，连接建立后的导航、新建标签都在后台。Chrome `158.0.8127.2+` 支持配合 token 后台打开连接页。
 - 会话标题在首次挂载时固化；之后人工重命名会话不会自动修改已创建的 Chrome 标签组，重连/重启 DSH 后生效。
 - 原生插件通过运行中 DSH 安装内的 `dsh-mcp-client` 模块挂载；DSH 大版本升级后若内部接口变化可能需要适配，升级后以 `tools/status.ps1`、日志与验证流程确认。
-- 空闲回收参数 `idleDisposeMs` 默认关闭（0），属于预留实验能力。
+- 空闲回收默认开启（`idleDisposeMs=60000`，即空闲 1 分钟；安装时可用 `-IdleDisposeMinutes` 调整，0 可关闭）。会话空闲超时后会自动删除其 Chrome 标签组，并关闭桥接自动创建的标签页。
 
 ## DSH 自动安装协议（供 DSH Agent 逐步执行）
 
@@ -146,7 +146,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$repo\tools\apply-dsh-r
 2. 从 DSH `sessionTitle.get(agent.session)` 读取会话标题，作为 `DSH_CHROME_SESSION_NAME` 传给 `tools/mcp-entry.mjs`；Playwright MCP 的 `--session-name/--session-color` 将标签组命名并着色。
 3. `mcp-entry.mjs` 从 `extension/pairing.json` 读取每机令牌，设置 `PLAYWRIGHT_MCP_EXTENSION_TOKEN`，随后**同进程**加载安装器固定版本的 Playwright MCP CLI（每个已连接会话只有 1 个 Node 进程；固定版本以当前运行时清单为准），模式为 `--extension --background`。
 4. 每个会话拥有独立的 MCP 客户端与 Chrome 标签组，互不共享；工具名对所有会话保持 `mcp__dsh-chrome__browser_*`、`mcp__dsh-chrome__browser_tabs` 等一致形式。
-5. 卸载插件或 Agent 销毁时释放对应 MCP 客户端。默认 `idleDisposeMs=0`（不自动回收正在使用的会话）；安装时可传 `-IdleDisposeMinutes N` 做实验。
+5. 空闲回收默认开启：Agent 停止运行满 `idleDisposeMs`（安装默认 1 分钟，可用 `-IdleDisposeMinutes N` 调整，0 关闭）后释放对应 MCP 客户端；卸载插件或 Agent 销毁时也会立即释放。释放客户端会同时触发对应 Chrome 标签组的自动清理。
 
 ## 全局 DSH 规则自动维护
 
@@ -171,6 +171,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\apply-dsh-rule.ps1
 
 - DSH → 原生插件 → 每会话官方 `dsh-mcp-client` → 安装器固定版本的官方 Playwright MCP → Playwright Extension 的 CDP 协议 → 用户真实 Chrome（依赖与协议细节以仓库当前运行时/上游文档为准）。
 - 扩展只控制属于当前会话标签组的标签页；自动连接默认使用新空白后台标签组，不读取/接管已有的邮箱、后台等标签页。用户主动把标签页拖入该组，才由对应会话控制。
+- 会话空闲超时、会话销毁、插件卸载或扩展服务工作线程重启时，会自动清理对应标签组，不保留灰色孤儿组：先将组内标签页移出标签组（让 Chrome 删除组而不保存为已保存分组），再关闭由桥接自动创建的标签页；用户手动拖入的标签页会保留为普通标签页。若想保留某个自动页面，可在弹窗点击「不控制此网页」将其移出控制范围。管理页的「断开连接」会保留所有标签页，但仍会删除标签组。
 - 网站登录态、Cookie 和登录页面直接来自 Chrome 默认 profile；不复制、不导出密码。
 
 ## 工具栏快捷弹窗

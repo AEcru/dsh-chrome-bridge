@@ -28,14 +28,16 @@ export function isDebuggableUrl(url: string | undefined): boolean {
 export class OwnedTab {
   readonly tabId: number;
   readonly session: ClientSession;
+  readonly createdByClient: boolean;
   private _announced: boolean;
   private _attached = false;
   private _disposed = false;
   private _lastReannounceTime = 0;
 
-  constructor(tab: chrome.tabs.Tab, session: ClientSession, announce: boolean) {
+  constructor(tab: chrome.tabs.Tab, session: ClientSession, announce: boolean, createdByClient: boolean) {
     this.tabId = tab.id!;
     this.session = session;
+    this.createdByClient = createdByClient;
     this._announced = !announce;
   }
 

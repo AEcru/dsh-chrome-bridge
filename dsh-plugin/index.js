@@ -11,9 +11,10 @@
  *
  * Efficiency controls:
  *  - lazy attach at agent/pre-step (no processes for untouched sessions)
- *  - idle sessions are released after install.json idleDisposeMs (default 10m)
- *  - the next turn reattaches and Playwright resumes the gray tab group
- *    with the same session name (--resume-session + per-machine token)
+ *  - idle sessions are released after install.json idleDisposeMs
+ *    (installer default: 1 minute); releasing removes their Chrome tab group
+ *    and closes bridge-created tabs while keeping user-adopted tabs open
+ *  - the next turn lazily reattaches with a fresh tab group
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -75,7 +76,7 @@ export async function apply(ctx) {
   diag('apply() entered');
   const states = new Map();
   const installForTiming = fs.existsSync(path.join(root, 'state', 'install.json')) ? readInstall() : {};
-  const idleDisposeMs = Number.isFinite(installForTiming.idleDisposeMs) ? installForTiming.idleDisposeMs : 0;
+  const idleDisposeMs = Number.isFinite(installForTiming.idleDisposeMs) ? installForTiming.idleDisposeMs : 60000;
 
   function clearIdleTimer(state) {
     if (state && state.idleTimer) {

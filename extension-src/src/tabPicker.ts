@@ -50,9 +50,10 @@ export class TabPicker {
   }
 
   async apply(selection: Selection, session: ClientSession, connectTabId: number): Promise<chrome.tabs.Tab[]> {
+    const createdByClient = selection.groupId === undefined && !selection.tabIds?.length;
     const tabs = await this._selectedTabs(selection, session, connectTabId);
     for (const tab of tabs)
-      this._registry.claim(tab, session);
+      this._registry.claim(tab, session, { createdByClient });
     return tabs;
   }
 

@@ -3,7 +3,7 @@
   "name": "dsh-chrome-bridge",
   "displayName": "DSH Chrome 桥接器",
   "version": "0.8.0",
-  "buildId": "0.8.0+d0a97e6103d7",
+  "buildId": "0.8.0+09838aa888b1",
   "upstream": "playwright-extension@0.7.0",
   "protocolVersions": [
     2,

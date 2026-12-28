@@ -264,23 +264,15 @@ Playwright in A sees a closed page, and Playwright in B sees a new page. Other d
 
 A tab that the user drags into a free group goes to the client that takes that group later.
 
-### Disconnect and resume
+### Disconnect and cleanup (DSH Chrome Bridge)
 
-1. The channel closes: the client stopped, or the user clicked Disconnect on the manage page.
-2. The registry releases all tabs of the session. Each `OwnedTab` detaches and clears its badge. The tabs stay open and are free.
-3. `TabGroupManager` makes the group gray. The title and the tabs do not change.
-4. Later, a client connects, and the user picks the gray group. The group gets the color of the new client, and the client gets `Target.attachedToTarget` for each of its tabs.
+1. The channel closes: the DSH client stopped/idled out, or the user clicked Disconnect on the manage page.
+2. The broker records which tabs were created by the client and which were adopted from the user. `OwnedTab.createdByClient` is true for the initial bridge-created tab and for tabs created through `Target.createTarget`; tabs dragged in by the user stay false.
+3. `TabGroupManager` ungroups every tab of the session's Chrome tab group. Chrome deletes the group at this point instead of turning it gray or saving it as a closed tab group, and no new saved group accumulates.
+4. The registry releases all tabs of the session. Each `OwnedTab` detaches and clears its badge.
+5. After the group is gone, the broker closes only bridge-created tabs for a normal/idle/disposed session. User-adopted tabs stay open as ordinary ungrouped tabs. `closeTabsOnDisconnect` closes all owned tabs. Manual Disconnect on the manage page preserves all tabs (including bridge-created ones) but still removes the group. Tabs that the user explicitly excluded in the popup are already released and stay open.
 
-Resume is a pick of the user by default. A free group has no link to the client that left it, and any client can take it. A client that connects with a token gets no pick, so it starts with a blank tab and a new group unless it opts into `resumeSession` (`--resume-session` or `PLAYWRIGHT_MCP_RESUME_SESSION=1` in the MCP server). This option selects only a unique free gray group with the explicit session name as its title. No match or multiple matches keep the default behavior. A user-created or renamed gray group can match too: the title is not a client identity.
-
-A session with no tabs stays open. The client opens a blank tab with `Target.createTarget` on its next tool call.
-
-A client without grouping leaves no group. Its tabs become free and stay where they are.
-
-With `closeTabsOnDisconnect`, the extension closes the tabs of the session in step 2, after it releases them. Chrome removes the group with its last tab. The tabs stay open in two cases:
-
-- The user clicked Disconnect on the manage page. The session then closes as a session without the option.
-- The connection failed before the client got its tabs. The tabs that the user picked stay.
+The next DSH turn lazily reconnects and starts with a fresh tab group. A session with no tabs stays open until its next `Target.createTarget` call creates a fresh group. A client without grouping leaves no group.
 
 ## Service worker
 
@@ -293,12 +285,12 @@ Chrome starts a stopped service worker for each event that has a listener. Thus 
 
 If the service worker stops in spite of the timers, its sessions close, and the clients connect again on their next tool call. A new service worker has no sessions, so it cleans up what the previous one left, before it answers a message:
 
-- `TabGroupManager` records the ids of the client groups in `chrome.storage.session`. The new worker makes each recorded group gray. It closes the tabs of a group that has `closeTabsOnDisconnect`. The tabs of a session without grouping stay open, because no record has them.
+- `TabGroupManager` records the ids of the client groups in `chrome.storage.session`. The new worker ungroups each recorded group so it is removed instead of left gray. It then closes the recorded tabs when `closeTabsOnDisconnect` was set; otherwise those tabs remain open as ordinary tabs. The tabs of a session without grouping stay open, because no record has them.
 - The new worker detaches the debuggers that the previous worker left attached, and clears their badges. The debugger of another tool stays attached.
 
 The cleanup runs when the new worker starts, which is at the next runtime message. Until then, the group keeps the color of its client.
 
-Gray groups stay after a browser restart.
+Cleanup runs when the worker restarts or when a session disconnects; the DSH fork no longer leaves gray orphan groups behind.
 
 ## Client side
 

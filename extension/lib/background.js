@@ -146,6 +146,7 @@ var ClientSession = class {
 	_didInitialize;
 	_initialized = new Promise((resolve) => this._didInitialize = resolve);
 	closesTabs = false;
+	preserveTabsOnClose = false;
 	onClose;
 	constructor(channel, registry, options) {
 		this.options = options;
@@ -246,7 +247,10 @@ var ClientSession = class {
 			return chrome.tabs.create(properties);
 		});
 		if (this._channel.closed) throw new Error("客户端已断开连接");
-		this._registry.claim(tab, this, { announce: false });
+		this._registry.claim(tab, this, {
+			announce: false,
+			createdByClient: true
+		});
 		this._attachableTabIds.add(tab.id);
 		return { targetId: (await this._attach(tab.id)).targetInfo.targetId };
 	}
@@ -507,6 +511,7 @@ var ConnectionBroker = class {
 	_relayUrls = /* @__PURE__ */ new Map();
 	_sessions = /* @__PURE__ */ new Map();
 	_lastSessionId = 0;
+	_pendingCleanups = 0;
 	_keepaliveTimer;
 	/** Optional listener for DSH Chrome Bridge update staging. */
 	onActivityChanged;
@@ -541,26 +546,24 @@ var ConnectionBroker = class {
 			throw error;
 		});
 		const session = new ClientSession(options.protocolVersion === 2 ? new ProtocolV2Channel(channel) : channel, this._registry, options);
+		session.closesTabs = options.closeTabsOnDisconnect;
 		const sessionId = ++this._lastSessionId;
 		this._sessions.set(sessionId, session);
 		this._didChangeActivity();
 		session.onClose = () => {
 			this._sessions.delete(sessionId);
+			this._pendingCleanups++;
 			this._didChangeActivity();
-			const tabIds = session.closesTabs ? this._registry.tabIdsOf(session) : [];
-			this._registry.releaseAll(session);
-			this._groups.orphan(session);
-			for (const tabId of tabIds) chrome.tabs.remove(tabId).catch(() => {});
+			this._cleanupClosedSession(session).catch((error) => console.warn("DSH Chrome 桥接器：会话清理失败", error)).finally(() => {
+				this._pendingCleanups--;
+				this._didChangeActivity();
+			});
 		};
 		try {
 			this._groups.register(session);
 			const tabs = await this._picker.apply(selection, session, connectTabId);
-			if (channel.closed) {
-				await this._registry.releaseAll(session);
-				throw new Error("客户端已断开连接");
-			}
+			if (channel.closed) throw new Error("客户端已断开连接");
 			session.didInitialize();
-			session.closesTabs = options.closeTabsOnDisconnect;
 			await this._show(tabs, connectTabId, options.background);
 		} catch (error) {
 			session.close(error.message);
@@ -571,6 +574,7 @@ var ConnectionBroker = class {
 		const session = this._sessions.get(sessionId);
 		if (!session) return;
 		session.closesTabs = false;
+		session.preserveTabsOnClose = true;
 		session.close("用户已断开连接");
 	}
 	popupOwnership(tabId) {
@@ -596,7 +600,7 @@ var ConnectionBroker = class {
 	}
 	/** Whether a client session or pending relay connection exists. */
 	hasActiveActivity() {
-		return this._sessions.size > 0 || this._relayUrls.size > 0;
+		return this._sessions.size > 0 || this._relayUrls.size > 0 || this._pendingCleanups > 0;
 	}
 	_didChangeActivity() {
 		this._listeners.setEnabled(this._sessions.size > 0 || this._relayUrls.size > 0);
@@ -612,6 +616,19 @@ var ConnectionBroker = class {
 		if (firstTab && !background) await Promise.all([chrome.tabs.update(firstTab.id, { active: true }), chrome.windows.update(firstTab.windowId, { focused: true })]).catch(() => {});
 		if (!tabs.some((tab) => tab.id === connectTabId)) await chrome.tabs.remove(connectTabId).catch(() => {});
 	}
+	async _cleanupClosedSession(session) {
+		const ownedTabs = this._registry.ownedTabsOf(session);
+		const closeTabIds = session.closesTabs ? ownedTabs.map((tab) => tab.tabId) : session.preserveTabsOnClose ? [] : ownedTabs.filter((tab) => tab.createdByClient).map((tab) => tab.tabId);
+		let groupRemoved = false;
+		try {
+			await this._groups.cleanup(session);
+			groupRemoved = true;
+		} catch (error) {
+			console.warn("DSH Chrome 桥接器：清理标签组失败", error);
+		}
+		await this._registry.releaseAll(session);
+		if (groupRemoved) await Promise.all(closeTabIds.map((tabId) => chrome.tabs.remove(tabId).catch(() => {})));
+	}
 };
 //#endregion
 //#region src/tabGroupManager.ts
@@ -625,7 +642,6 @@ var CLIENT_COLORS = [
 	"yellow",
 	"red"
 ];
-var ORPHAN_COLOR = "grey";
 var STORAGE_KEY = "clientGroups";
 var ClientTabGroup = class {
 	color;
@@ -671,7 +687,7 @@ var TabGroupManager = class {
 	_groups = /* @__PURE__ */ new Map();
 	constructor(registry, listeners) {
 		this._registry = registry;
-		this.ready = this._orphanGroupsOfPreviousServiceWorker();
+		this.ready = this._cleanupGroupsOfPreviousServiceWorker();
 		this._registry.onTabClaimed = (tab, session) => void this._moveIntoGroup(tab, session);
 		listeners.add(chrome.tabs.onUpdated, (tabId, changeInfo, tab) => {
 			if (changeInfo.groupId !== void 0) this._onTabChangedGroup(tabId);
@@ -691,11 +707,11 @@ var TabGroupManager = class {
 		await group.adopt(groupId);
 		await this._recordClientGroups();
 	}
-	async orphan(session) {
-		const groupId = this._groups.get(session)?.groupId;
+	async cleanup(session) {
+		const group = this._groups.get(session);
 		this._groups.delete(session);
-		if (groupId === void 0) return;
-		await markOrphan(groupId);
+		if (!group || group.groupId === void 0) return;
+		await ungroupTabsOfGroup(group.groupId);
 		await this._recordClientGroups();
 	}
 	async unclaimedGroups() {
@@ -743,18 +759,24 @@ var TabGroupManager = class {
 		});
 		await chrome.storage.session.set({ [STORAGE_KEY]: groups });
 	}
-	async _orphanGroupsOfPreviousServiceWorker() {
+	async _cleanupGroupsOfPreviousServiceWorker() {
 		const { [STORAGE_KEY]: groups = [] } = await chrome.storage.session.get(STORAGE_KEY);
-		await Promise.all(groups.map((group) => group.closeTabs ? closeTabsOfGroup(group.groupId) : markOrphan(group.groupId)));
+		await Promise.all(groups.map((group) => cleanupRecordedGroup(group)));
 		await chrome.storage.session.remove(STORAGE_KEY);
 	}
 };
-async function markOrphan(groupId) {
-	await changeGroups(() => chrome.tabGroups.update(groupId, { color: ORPHAN_COLOR })).catch(() => {});
+async function ungroupTabsOfGroup(groupId) {
+	const tabIds = (await chrome.tabs.query({ groupId })).map((tab) => tab.id).filter((id) => typeof id === "number");
+	if (tabIds.length) await changeGroups(() => chrome.tabs.ungroup(tabIds));
+	return tabIds;
 }
-async function closeTabsOfGroup(groupId) {
-	const tabs = await chrome.tabs.query({ groupId });
-	await Promise.all(tabs.map((tab) => chrome.tabs.remove(tab.id).catch(() => {})));
+async function cleanupRecordedGroup(group) {
+	try {
+		const tabIds = await ungroupTabsOfGroup(group.groupId);
+		if (group.closeTabs) await Promise.all(tabIds.map((tabId) => chrome.tabs.remove(tabId).catch(() => {})));
+	} catch (error) {
+		console.warn("DSH Chrome 桥接器：清理历史标签组失败", error);
+	}
 }
 var pendingGroupChanges = Promise.resolve();
 function changeGroups(change) {
@@ -791,13 +813,15 @@ function isDebuggableUrl(url) {
 var OwnedTab = class {
 	tabId;
 	session;
+	createdByClient;
 	_announced;
 	_attached = false;
 	_disposed = false;
 	_lastReannounceTime = 0;
-	constructor(tab, session, announce) {
+	constructor(tab, session, announce, createdByClient) {
 		this.tabId = tab.id;
 		this.session = session;
+		this.createdByClient = createdByClient;
 		this._announced = !announce;
 	}
 	async attach(requiredVersion) {
@@ -925,8 +949,9 @@ var TabPicker = class {
 		};
 	}
 	async apply(selection, session, connectTabId) {
+		const createdByClient = selection.groupId === void 0 && !selection.tabIds?.length;
 		const tabs = await this._selectedTabs(selection, session, connectTabId);
-		for (const tab of tabs) this._registry.claim(tab, session);
+		for (const tab of tabs) this._registry.claim(tab, session, { createdByClient });
 		return tabs;
 	}
 	async _selectedTabs(selection, session, connectTabId) {
@@ -1017,13 +1042,16 @@ var TabRegistry = class {
 	tabIdsOf(session) {
 		return [...this._tabs.values()].filter((tab) => tab.session === session).map((tab) => tab.tabId);
 	}
-	claim(tab, session, options = { announce: true }) {
+	ownedTabsOf(session) {
+		return [...this._tabs.values()].filter((tab) => tab.session === session);
+	}
+	claim(tab, session, options = {}) {
 		const tabId = tab.id;
 		const owner = this.ownerOf(tabId);
 		if (owner === session) return;
 		if (owner) throw new Error("该标签页已连接到其他客户端");
 		if (this._reservedTabIds.has(tabId)) throw new Error("该标签页是连接页面");
-		const ownedTab = new OwnedTab(tab, session, options.announce);
+		const ownedTab = new OwnedTab(tab, session, options.announce ?? true, options.createdByClient ?? false);
 		this._tabs.set(tabId, ownedTab);
 		ownedTab.announce(tab);
 		this.onTabClaimed?.(tab, session);
@@ -1222,7 +1250,7 @@ var Extension = class {
 			if (!response.ok) return;
 			const info = await response.json();
 			const buildId = typeof info.buildId === "string" ? info.buildId : void 0;
-			if (!buildId || buildId === "0.8.0+d0a97e6103d7") {
+			if (!buildId || buildId === "0.8.0+09838aa888b1") {
 				this._updateStaged = false;
 				this._pendingBuildId = void 0;
 				await chrome.storage.local.remove(RELOAD_MARKER_KEY).catch(() => {});
@@ -1298,7 +1326,7 @@ var Extension = class {
 					popup: await this._popupState(validTabId(message.tabId)),
 					autoReloadOnUpdate: settings.autoReloadOnUpdate,
 					version: "0.8.0",
-					buildId: "0.8.0+d0a97e6103d7"
+					buildId: "0.8.0+09838aa888b1"
 				};
 			}
 			case "setAutoReload": {
